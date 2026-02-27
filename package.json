@@ -1,0 +1,28 @@
+{
+  "name": "nextjs-daytona-ai",
+  "version": "1.0.0",
+  "description": "Next.js API for AI-powered code changes via Daytona",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint"
+  },
+  "dependencies": {
+    "next": "^15.1.6",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "@daytonaio/sdk": "^1.0.0",
+    "octokit": "^3.1.2",
+    "zod": "^3.22.4"
+  },
+  "devDependencies": {
+    "typescript": "^5.3.3",
+    "@types/node": "^20.10.5",
+    "@types/react": "^18.2.45",
+    "@types/react-dom": "^18.2.18",
+    "eslint": "^8.56.0",
+    "eslint-config-next": "^15.1.6"
+  }
+}
