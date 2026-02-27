@@ -6,7 +6,7 @@ import {
   setJobResult,
 } from "./job-queue";
 import { createSandbox, getAgentCommand } from "./daytona";
-import { parseRepositoryUrl, createPullRequest } from "./github";
+import { parseRepositoryUrl, createPullRequest, getGitHubUser } from "./github";
 
 /**
  * Run job to create AI-powered code changes
@@ -33,9 +33,11 @@ export async function runAIChangeJob(jobId: string): Promise<void> {
     addLog(jobId, "Job started");
     updateProgress(jobId, 5);
 
-    // Parse repository URL
+    // Parse repository URL and get user info
     addLog(jobId, `Parsing repository URL: ${payload.repositoryUrl}`);
     const { owner, repo } = parseRepositoryUrl(payload.repositoryUrl);
+    const gitUser = await getGitHubUser(payload.githubToken);
+    addLog(jobId, `Authenticated as: ${gitUser.name} <${gitUser.email}>`);
     updateProgress(jobId, 10);
 
     // Step 1: Create ephemeral sandbox
@@ -115,8 +117,8 @@ export async function runAIChangeJob(jobId: string): Promise<void> {
       await sandbox.git.commit(
         repoPath,
         `AI changes: ${payload.prompt}`,
-        "AI Agent",
-        "ai-agent@daytona.io"
+        gitUser.name,
+        gitUser.email
       );
     } catch (commitErr: any) {
       console.log(`DEBUG: commit error: ${commitErr.message}`);

@@ -69,14 +69,13 @@ export async function createPullRequest(
 }
 
 /**
- * Verify GitHub token validity
+ * Get authenticated user's name and email from GitHub token
  */
-export async function verifyGitHubToken(token: string): Promise<boolean> {
-  try {
-    const octokit = new Octokit({ auth: token });
-    await octokit.rest.users.getAuthenticated();
-    return true;
-  } catch {
-    return false;
-  }
+export async function getGitHubUser(token: string): Promise<{ name: string; email: string }> {
+  const octokit = new Octokit({ auth: token });
+  const { data } = await octokit.rest.users.getAuthenticated();
+  return {
+    name: data.name || data.login,
+    email: data.email || `${data.login}@users.noreply.github.com`,
+  };
 }
