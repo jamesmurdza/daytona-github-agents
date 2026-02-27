@@ -44,64 +44,70 @@ export async function runAIChangeJob(jobId: string): Promise<void> {
     addLog(jobId, `Sandbox created: ${sandbox.id}`);
     updateProgress(jobId, 20);
 
-    // Step 2: Clone repository
-    addLog(jobId, `Cloning repository: ${payload.repositoryUrl}`);
-    const repoWithAuth = payload.repositoryUrl.replace(
-      "https://github.com/",
-      `https://${payload.githubToken}@github.com/`
-    );
+    // Get working directory
+    const workDir = (await sandbox.getWorkDir()) || "/home/daytona";
+    const repoName = repo;
+    const repoPath = `${workDir}/${repoName}`;
 
-    await sandbox.git.clone({
-      repositoryUrl: repoWithAuth,
-      branch: payload.baseBranch,
-    });
+    // Step 2: Clone repository (SDK v0.148 signature: url, path, branch?, commitId?, username?, password?)
+    addLog(jobId, `Cloning repository: ${payload.repositoryUrl}`);
+    await sandbox.git.clone(
+      payload.repositoryUrl,
+      repoPath,
+      payload.baseBranch,
+      undefined, // commitId
+      "x-access-token", // username for token auth
+      payload.githubToken // password (token)
+    );
     addLog(jobId, "Repository cloned successfully");
     updateProgress(jobId, 30);
 
-    // Step 3: Create branch
+    // Step 3: Create branch (SDK signature: path, name)
     addLog(jobId, `Creating branch: ${payload.branchName}`);
-    await sandbox.git.createBranch({
-      name: payload.branchName,
-    });
+    await sandbox.git.createBranch(repoPath, payload.branchName);
     addLog(jobId, "Branch created successfully");
     updateProgress(jobId, 40);
 
-    // Step 4: Run agent CLI
+    // Step 4: Run agent CLI (SDK signature: command, cwd?, env?, timeout?)
     addLog(jobId, `Running ${payload.agent} agent...`);
     const agentCommand = getAgentCommand(payload.agent);
 
-    const agentResult = await sandbox.process.executeCommand(agentCommand, {
-      env: { PROMPT: payload.prompt },
-    });
+    const agentResult = await sandbox.process.executeCommand(
+      agentCommand,
+      repoPath,
+      { PROMPT: payload.prompt }
+    );
 
     addLog(jobId, "Agent execution completed");
-    if (agentResult) {
-      addLog(jobId, `Agent output:\n${agentResult}`);
+    if (agentResult && agentResult.result) {
+      addLog(jobId, `Agent output:\n${agentResult.result}`);
     }
     updateProgress(jobId, 60);
 
-    // Step 5: Stage changes
+    // Step 5: Stage changes (SDK signature: path, files[])
     addLog(jobId, "Staging changes...");
-    await sandbox.git.add({
-      files: ["."],
-    });
+    await sandbox.git.add(repoPath, ["."]);
     addLog(jobId, "Changes staged");
     updateProgress(jobId, 70);
 
-    // Step 6: Commit changes
+    // Step 6: Commit changes (SDK signature: path, message, author, email, allowEmpty?)
     addLog(jobId, "Committing changes...");
-    await sandbox.git.commit({
-      message: `AI changes: ${payload.prompt}`,
-    });
+    await sandbox.git.commit(
+      repoPath,
+      `AI changes: ${payload.prompt}`,
+      "AI Agent",
+      "ai-agent@daytona.io"
+    );
     addLog(jobId, "Changes committed");
     updateProgress(jobId, 80);
 
-    // Step 7: Push branch
+    // Step 7: Push branch (SDK signature: path, username?, password?)
     addLog(jobId, "Pushing branch to remote...");
-    await sandbox.git.push({
-      remote: "origin",
-      branch: payload.branchName,
-    });
+    await sandbox.git.push(
+      repoPath,
+      "x-access-token",
+      payload.githubToken
+    );
     addLog(jobId, "Branch pushed successfully");
     updateProgress(jobId, 90);
 
@@ -139,25 +145,14 @@ export async function runAIChangeJob(jobId: string): Promise<void> {
       error: errorMessage,
     });
     updateJobStatus(jobId, "failed");
-
+  } finally {
     // Cleanup sandbox if it was created
     if (sandbox) {
       try {
         await sandbox.delete();
-        addLog(jobId, "Sandbox cleaned up after error");
+        addLog(jobId, "Sandbox cleaned up");
       } catch (cleanupError) {
         console.error("Cleanup failed:", cleanupError);
-        addLog(jobId, `Cleanup error: ${cleanupError}`);
-      }
-    }
-  } finally {
-    // Final cleanup
-    if (sandbox && job.status === "completed") {
-      try {
-        await sandbox.delete();
-        addLog(jobId, "Sandbox deleted");
-      } catch (err) {
-        console.error("Final cleanup failed:", err);
       }
     }
   }

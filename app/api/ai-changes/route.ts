@@ -6,7 +6,7 @@ import { parseRepositoryUrl, createPullRequest } from "@/lib/github";
 /**
  * POST /api/ai-changes
  *
- * Main endpoint for AI-powered code changes
+ * Main endpoint for AI-powered code changes (synchronous version)
  * Handles the complete workflow:
  * 1. Create sandbox
  * 2. Clone repo
@@ -38,57 +38,64 @@ export async function POST(request: NextRequest) {
     sandbox = await createSandbox();
     console.log(`Sandbox created: ${sandbox.id}`);
 
-    // Step 2: Clone repository using Git toolbox
-    console.log(`Cloning repository: ${payload.repositoryUrl}`);
-    const repoWithAuth = payload.repositoryUrl.replace(
-      "https://github.com/",
-      `https://${payload.githubToken}@github.com/`
-    );
+    // Get working directory
+    const workDir = (await sandbox.getWorkDir()) || "/home/daytona";
+    const repoPath = `${workDir}/${repo}`;
 
-    await sandbox.git.clone({
-      repositoryUrl: repoWithAuth,
-      branch: payload.baseBranch,
-    });
+    // Step 2: Clone repository (SDK signature: url, path, branch?, commitId?, username?, password?)
+    console.log(`Cloning repository: ${payload.repositoryUrl}`);
+    await sandbox.git.clone(
+      payload.repositoryUrl,
+      repoPath,
+      payload.baseBranch,
+      undefined, // commitId
+      "x-access-token", // username for token auth
+      payload.githubToken // password (token)
+    );
     console.log("Repository cloned successfully");
 
-    // Step 3: Create new branch using Git toolbox
+    // Step 3: Create new branch (SDK signature: path, name)
     console.log(`Creating branch: ${payload.branchName}`);
-    await sandbox.git.createBranch({
-      name: payload.branchName,
-    });
+    await sandbox.git.createBranch(repoPath, payload.branchName);
     console.log("Branch created successfully");
 
-    // Step 4: Run agent CLI
+    // Step 4: Run agent CLI (SDK signature: command, cwd?, env?, timeout?)
     console.log(`Running ${payload.agent} agent...`);
     const agentCommand = getAgentCommand(payload.agent);
 
-    const agentResult = await sandbox.process.executeCommand(agentCommand, {
-      env: { PROMPT: payload.prompt },
-    });
+    const agentResult = await sandbox.process.executeCommand(
+      agentCommand,
+      repoPath,
+      { PROMPT: payload.prompt }
+    );
 
     console.log("Agent execution completed");
-    console.log(`Agent output:\n${agentResult}`);
+    if (agentResult && agentResult.result) {
+      console.log(`Agent output:\n${agentResult.result}`);
+    }
 
-    // Step 5: Stage all changes using Git toolbox
+    // Step 5: Stage all changes (SDK signature: path, files[])
     console.log("Staging changes...");
-    await sandbox.git.add({
-      files: ["."],
-    });
+    await sandbox.git.add(repoPath, ["."]);
     console.log("Changes staged");
 
-    // Step 6: Commit changes using Git toolbox
+    // Step 6: Commit changes (SDK signature: path, message, author, email, allowEmpty?)
     console.log("Committing changes...");
-    await sandbox.git.commit({
-      message: `AI changes: ${payload.prompt}`,
-    });
+    await sandbox.git.commit(
+      repoPath,
+      `AI changes: ${payload.prompt}`,
+      "AI Agent",
+      "ai-agent@daytona.io"
+    );
     console.log("Changes committed");
 
-    // Step 7: Push branch using Git toolbox
+    // Step 7: Push branch (SDK signature: path, username?, password?)
     console.log("Pushing branch...");
-    await sandbox.git.push({
-      remote: "origin",
-      branch: payload.branchName,
-    });
+    await sandbox.git.push(
+      repoPath,
+      "x-access-token",
+      payload.githubToken
+    );
     console.log("Branch pushed successfully");
 
     // Step 8: Create PR using GitHub API
@@ -108,6 +115,7 @@ export async function POST(request: NextRequest) {
     // Step 9: Delete sandbox
     console.log(`Deleting sandbox: ${sandbox.id}`);
     await sandbox.delete();
+    sandbox = null;
     console.log("Sandbox deleted");
 
     return NextResponse.json(
