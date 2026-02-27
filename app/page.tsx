@@ -204,7 +204,7 @@ export default function Home() {
             name="repositoryUrl"
             type="text"
             placeholder="https://github.com/user/repo.git"
-            defaultValue="https://github.com/jamesmurdza/system-six.git"
+            defaultValue="https://github.com/jamesmurdza/awesome-ai-devtools"
             required
             disabled={isJobRunning}
             style={{ width: "100%", padding: "8px", marginTop: "5px" }}
