@@ -49,6 +49,11 @@ export async function runAIChangeJob(jobId: string): Promise<void> {
     const repoName = repo;
     const repoPath = `${workDir}/${repoName}`;
 
+    console.log(`DEBUG: workDir=${workDir}`);
+    console.log(`DEBUG: repoName=${repoName}`);
+    console.log(`DEBUG: repoPath=${repoPath}`);
+    console.log(`DEBUG: baseBranch=${payload.baseBranch}`);
+    console.log(`DEBUG: repositoryUrl=${payload.repositoryUrl}`);
     addLog(jobId, `DEBUG: workDir=${workDir}`);
     addLog(jobId, `DEBUG: repoName=${repoName}`);
     addLog(jobId, `DEBUG: repoPath=${repoPath}`);
@@ -67,6 +72,9 @@ export async function runAIChangeJob(jobId: string): Promise<void> {
         payload.githubToken // password (token)
       );
     } catch (cloneErr: any) {
+      console.log(`DEBUG: clone error: ${cloneErr.message}`);
+      console.log(`DEBUG: clone statusCode: ${cloneErr.statusCode}`);
+      console.log(`DEBUG: clone headers: ${JSON.stringify(cloneErr.headers)}`);
       addLog(jobId, `DEBUG: clone error: ${cloneErr.message}`);
       addLog(jobId, `DEBUG: clone statusCode: ${cloneErr.statusCode}`);
       addLog(jobId, `DEBUG: clone headers: ${JSON.stringify(cloneErr.headers)}`);
