@@ -44,10 +44,9 @@ export async function runAIChangeJob(jobId: string): Promise<void> {
     addLog(jobId, `Sandbox created: ${sandbox.id}`);
     updateProgress(jobId, 20);
 
-    // Get working directory
-    const workDir = (await sandbox.getWorkDir()) || "/home/daytona";
+    // Use relative path — Daytona toolbox resolves relative to sandbox working directory
     const repoName = repo;
-    const repoPath = `${workDir}/${repoName}`;
+    const repoPath = repoName;
 
     console.log(`DEBUG: workDir=${workDir}`);
     console.log(`DEBUG: repoName=${repoName}`);

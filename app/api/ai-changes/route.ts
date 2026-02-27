@@ -38,9 +38,8 @@ export async function POST(request: NextRequest) {
     sandbox = await createSandbox();
     console.log(`Sandbox created: ${sandbox.id}`);
 
-    // Get working directory
-    const workDir = (await sandbox.getWorkDir()) || "/home/daytona";
-    const repoPath = `${workDir}/${repo}`;
+    // Use relative path — Daytona toolbox resolves relative to sandbox working directory
+    const repoPath = repo;
 
     // Step 2: Clone repository (SDK signature: url, path, branch?, commitId?, username?, password?)
     console.log(`Cloning repository: ${payload.repositoryUrl}`);
