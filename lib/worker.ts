@@ -108,14 +108,27 @@ export async function runAIChangeJob(jobId: string): Promise<void> {
     addLog(jobId, "Changes staged");
     updateProgress(jobId, 70);
 
+    // Check git status before committing
+    const status = await sandbox.git.status(repoPath);
+    console.log(`DEBUG: git status:`, JSON.stringify(status));
+    addLog(jobId, `DEBUG: git status: ${JSON.stringify(status)}`);
+
     // Step 6: Commit changes (SDK signature: path, message, author, email, allowEmpty?)
     addLog(jobId, "Committing changes...");
-    await sandbox.git.commit(
-      repoPath,
-      `AI changes: ${payload.prompt}`,
-      "AI Agent",
-      "ai-agent@daytona.io"
-    );
+    try {
+      await sandbox.git.commit(
+        repoPath,
+        `AI changes: ${payload.prompt}`,
+        "AI Agent",
+        "ai-agent@daytona.io"
+      );
+    } catch (commitErr: any) {
+      console.log(`DEBUG: commit error: ${commitErr.message}`);
+      console.log(`DEBUG: commit statusCode: ${commitErr.statusCode}`);
+      addLog(jobId, `DEBUG: commit error: ${commitErr.message}`);
+      addLog(jobId, `DEBUG: commit statusCode: ${commitErr.statusCode}`);
+      throw commitErr;
+    }
     addLog(jobId, "Changes committed");
     updateProgress(jobId, 80);
 
