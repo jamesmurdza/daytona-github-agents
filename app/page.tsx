@@ -1,11 +1,18 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useState, useEffect } from "react";
 
 export default function Home() {
   const [loading, setLoading] = useState(false);
   const [response, setResponse] = useState<string>("");
   const [error, setError] = useState<string>("");
+  const [storedToken, setStoredToken] = useState<string>("");
+
+  // Load token from localStorage on mount
+  useEffect(() => {
+    const saved = localStorage.getItem("github_token") || "";
+    setStoredToken(saved);
+  }, []);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -14,10 +21,16 @@ export default function Home() {
     setError("");
 
     const formData = new FormData(e.currentTarget);
+    const token = formData.get("githubToken") as string;
+
+    // Save token to localStorage if provided
+    if (token) {
+      localStorage.setItem("github_token", token);
+    }
 
     const payload = {
       repositoryUrl: formData.get("repositoryUrl"),
-      githubToken: formData.get("githubToken"),
+      githubToken: token,
       prompt: formData.get("prompt"),
       baseBranch: formData.get("baseBranch") || "main",
       branchName: formData.get("branchName"),
@@ -75,9 +88,15 @@ export default function Home() {
             name="githubToken"
             type="password"
             placeholder="ghp_..."
+            defaultValue={storedToken}
             required
             style={{ width: "100%", padding: "8px", marginTop: "5px" }}
           />
+          {storedToken && (
+            <small style={{ display: "block", marginTop: "5px", color: "#666" }}>
+              ✓ Token stored in browser
+            </small>
+          )}
         </div>
 
         <div>
