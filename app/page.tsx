@@ -2,11 +2,35 @@
 
 import { FormEvent, useState, useEffect } from "react";
 
+interface JobStatus {
+  id: string;
+  status: "pending" | "running" | "completed" | "failed";
+  progress: number;
+  createdAt: string;
+  startedAt?: string;
+  completedAt?: string;
+  result?: {
+    success: boolean;
+    prUrl?: string;
+    branchName?: string;
+    error?: string;
+  };
+}
+
+interface LogData {
+  success: boolean;
+  jobId: string;
+  status: string;
+  logs: string[];
+  progress: number;
+}
+
 export default function Home() {
   const [loading, setLoading] = useState(false);
-  const [response, setResponse] = useState<string>("");
-  const [error, setError] = useState<string>("");
   const [storedToken, setStoredToken] = useState<string>("");
+  const [jobStatus, setJobStatus] = useState<JobStatus | null>(null);
+  const [logs, setLogs] = useState<string[]>([]);
+  const [pollInterval, setPollInterval] = useState<NodeJS.Timeout | null>(null);
 
   // Load token from localStorage on mount
   useEffect(() => {
@@ -14,11 +38,70 @@ export default function Home() {
     setStoredToken(saved);
   }, []);
 
+  // Cleanup polling on unmount
+  useEffect(() => {
+    return () => {
+      if (pollInterval) clearInterval(pollInterval);
+    };
+  }, [pollInterval]);
+
+  async function startJob(payload: any): Promise<string | null> {
+    try {
+      const res = await fetch("/api/jobs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await res.json();
+
+      if (data.success && data.jobId) {
+        return data.jobId;
+      } else {
+        throw new Error(data.error || "Failed to start job");
+      }
+    } catch (err) {
+      throw err;
+    }
+  }
+
+  async function pollJobStatus(id: string): Promise<void> {
+    try {
+      const res = await fetch(`/api/jobs/${id}`);
+      const data = await res.json();
+
+      if (data.success) {
+        setJobStatus(data.job);
+
+        // Stop polling if job is done
+        if (data.job.status === "completed" || data.job.status === "failed") {
+          if (pollInterval) clearInterval(pollInterval);
+          setPollInterval(null);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to poll job status:", err);
+    }
+  }
+
+  async function fetchLogs(id: string): Promise<void> {
+    try {
+      const res = await fetch(`/api/jobs/${id}/logs`);
+      const data: LogData = await res.json();
+
+      if (data.success) {
+        setLogs(data.logs);
+      }
+    } catch (err) {
+      console.error("Failed to fetch logs:", err);
+    }
+  }
+
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setLoading(true);
-    setResponse("");
-    setError("");
+    setJobStatus(null);
+    setLogs([]);
 
     const formData = new FormData(e.currentTarget);
     const token = formData.get("githubToken") as string;
@@ -42,32 +125,59 @@ export default function Home() {
     };
 
     try {
-      const res = await fetch("/api/ai-changes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+      // Start the job
+      const newJobId = await startJob(payload);
+
+      if (!newJobId) {
+        throw new Error("No job ID returned");
+      }
+
+      setJobStatus({
+        id: newJobId,
+        status: "pending",
+        progress: 0,
+        createdAt: new Date().toISOString(),
       });
 
-      const data = await res.json();
+      // Start polling
+      const interval = setInterval(() => {
+        pollJobStatus(newJobId);
+        fetchLogs(newJobId);
+      }, 1000); // Poll every 1 second
 
-      if (data.success) {
-        setResponse(`✅ Success! PR created: ${data.prUrl}`);
-      } else {
-        setError(`❌ Error: ${data.error || data.message}`);
-      }
+      setPollInterval(interval);
+
+      // Initial fetch
+      await pollJobStatus(newJobId);
+      await fetchLogs(newJobId);
     } catch (err) {
-      setError(`Request failed: ${err}`);
+      const errorMessage = err instanceof Error ? err.message : String(err);
+      setJobStatus({
+        id: "error",
+        status: "failed",
+        progress: 0,
+        createdAt: new Date().toISOString(),
+        result: {
+          success: false,
+          error: errorMessage,
+        },
+      });
     } finally {
       setLoading(false);
     }
   }
 
+  const isJobRunning = jobStatus?.status === "running";
+
   return (
-    <main style={{ maxWidth: "600px", margin: "50px auto", padding: "20px" }}>
+    <main style={{ maxWidth: "800px", margin: "50px auto", padding: "20px" }}>
       <h1>🤖 AI Code Changes via Daytona</h1>
       <p>Generate pull requests with AI-powered code changes</p>
 
-      <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "15px" }}>
+      <form
+        onSubmit={handleSubmit}
+        style={{ display: "flex", flexDirection: "column", gap: "15px" }}
+      >
         <div>
           <label htmlFor="repositoryUrl">Repository URL:</label>
           <input
@@ -77,6 +187,7 @@ export default function Home() {
             placeholder="https://github.com/user/repo.git"
             defaultValue="https://github.com/jamesmurdza/system-six.git"
             required
+            disabled={isJobRunning}
             style={{ width: "100%", padding: "8px", marginTop: "5px" }}
           />
         </div>
@@ -90,6 +201,7 @@ export default function Home() {
             placeholder="ghp_..."
             defaultValue={storedToken}
             required
+            disabled={isJobRunning}
             style={{ width: "100%", padding: "8px", marginTop: "5px" }}
           />
           {storedToken && (
@@ -107,6 +219,7 @@ export default function Home() {
             placeholder="Describe the changes you want..."
             defaultValue="Add helpful code comments throughout the project to explain complex logic and improve code readability"
             required
+            disabled={isJobRunning}
             rows={4}
             style={{ width: "100%", padding: "8px", marginTop: "5px" }}
           />
@@ -120,6 +233,7 @@ export default function Home() {
               name="baseBranch"
               type="text"
               defaultValue="main"
+              disabled={isJobRunning}
               style={{ width: "100%", padding: "8px", marginTop: "5px" }}
             />
           </div>
@@ -133,6 +247,7 @@ export default function Home() {
               placeholder="ai-changes"
               defaultValue="ai-add-comments"
               required
+              disabled={isJobRunning}
               style={{ width: "100%", padding: "8px", marginTop: "5px" }}
             />
           </div>
@@ -144,6 +259,7 @@ export default function Home() {
             id="agent"
             name="agent"
             defaultValue="opencode"
+            disabled={isJobRunning}
             style={{ width: "100%", padding: "8px", marginTop: "5px" }}
           >
             <option value="claude">Claude</option>
@@ -161,6 +277,7 @@ export default function Home() {
             placeholder="AI: Add new feature"
             defaultValue="AI: Add helpful code comments"
             required
+            disabled={isJobRunning}
             style={{ width: "100%", padding: "8px", marginTop: "5px" }}
           />
         </div>
@@ -172,52 +289,124 @@ export default function Home() {
             name="prDescription"
             placeholder="Additional details..."
             rows={3}
+            disabled={isJobRunning}
             style={{ width: "100%", padding: "8px", marginTop: "5px" }}
           />
         </div>
 
         <button
           type="submit"
-          disabled={loading}
+          disabled={loading || isJobRunning}
           style={{
             padding: "10px 20px",
             backgroundColor: "#0070f3",
             color: "white",
             border: "none",
             borderRadius: "5px",
-            cursor: loading ? "not-allowed" : "pointer",
-            opacity: loading ? 0.5 : 1,
+            cursor:
+              loading || isJobRunning ? "not-allowed" : "pointer",
+            opacity: loading || isJobRunning ? 0.5 : 1,
           }}
         >
-          {loading ? "Processing..." : "Generate Changes"}
+          {loading ? "Starting..." : isJobRunning ? "Job Running..." : "Generate Changes"}
         </button>
       </form>
 
-      {response && (
+      {/* Job Status */}
+      {jobStatus && (
         <div
           style={{
             marginTop: "20px",
-            padding: "10px",
-            backgroundColor: "#d4edda",
-            color: "#155724",
+            padding: "15px",
+            backgroundColor: "#f5f5f5",
             borderRadius: "5px",
+            border: "1px solid #ddd",
           }}
         >
-          {response}
+          <div style={{ marginBottom: "10px" }}>
+            <strong>Job ID:</strong> {jobStatus.id}
+          </div>
+          <div style={{ marginBottom: "10px" }}>
+            <strong>Status:</strong> {jobStatus.status.toUpperCase()}
+          </div>
+
+          {/* Progress Bar */}
+          <div style={{ marginBottom: "10px" }}>
+            <strong>Progress:</strong> {jobStatus.progress}%
+            <div
+              style={{
+                width: "100%",
+                height: "20px",
+                backgroundColor: "#ddd",
+                borderRadius: "3px",
+                marginTop: "5px",
+                overflow: "hidden",
+              }}
+            >
+              <div
+                style={{
+                  height: "100%",
+                  backgroundColor: "#0070f3",
+                  width: `${jobStatus.progress}%`,
+                  transition: "width 0.3s ease",
+                }}
+              />
+            </div>
+          </div>
+
+          {/* Result */}
+          {jobStatus.result && (
+            <div style={{ marginTop: "15px", marginBottom: "10px" }}>
+              {jobStatus.result.success ? (
+                <div
+                  style={{
+                    padding: "10px",
+                    backgroundColor: "#d4edda",
+                    color: "#155724",
+                    borderRadius: "5px",
+                  }}
+                >
+                  ✅ <strong>Success!</strong> PR created:{" "}
+                  <a href={jobStatus.result.prUrl} target="_blank" rel="noopener noreferrer">
+                    {jobStatus.result.prUrl}
+                  </a>
+                </div>
+              ) : (
+                <div
+                  style={{
+                    padding: "10px",
+                    backgroundColor: "#f8d7da",
+                    color: "#721c24",
+                    borderRadius: "5px",
+                  }}
+                >
+                  ❌ <strong>Failed:</strong> {jobStatus.result.error}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
-      {error && (
+      {/* Logs */}
+      {logs.length > 0 && (
         <div
           style={{
             marginTop: "20px",
-            padding: "10px",
-            backgroundColor: "#f8d7da",
-            color: "#721c24",
+            padding: "15px",
+            backgroundColor: "#1e1e1e",
+            color: "#d4d4d4",
             borderRadius: "5px",
+            fontFamily: "monospace",
+            fontSize: "12px",
+            maxHeight: "400px",
+            overflowY: "auto",
           }}
         >
-          {error}
+          <div style={{ marginBottom: "10px", fontWeight: "bold" }}>Logs:</div>
+          {logs.map((log, i) => (
+            <div key={i}>{log}</div>
+          ))}
         </div>
       )}
     </main>
