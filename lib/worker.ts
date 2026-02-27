@@ -44,9 +44,7 @@ export async function runAIChangeJob(jobId: string): Promise<void> {
     addLog(jobId, `Sandbox created: ${sandbox.id}`);
     updateProgress(jobId, 20);
 
-    // Daytona toolbox requires absolute path under /home/daytona
-    const repoName = repo;
-    const repoPath = `/home/daytona/${repoName}`;
+    const repoPath = `/home/daytona/repo`;
 
     console.log(`DEBUG: repoName=${repoName}`);
     console.log(`DEBUG: repoPath=${repoPath}`);
