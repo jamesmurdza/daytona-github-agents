@@ -62,6 +62,7 @@ export default function Home() {
             name="repositoryUrl"
             type="text"
             placeholder="https://github.com/user/repo.git"
+            defaultValue="https://github.com/jamesmurdza/system-six.git"
             required
             style={{ width: "100%", padding: "8px", marginTop: "5px" }}
           />
@@ -85,6 +86,7 @@ export default function Home() {
             id="prompt"
             name="prompt"
             placeholder="Describe the changes you want..."
+            defaultValue="Add helpful code comments throughout the project to explain complex logic and improve code readability"
             required
             rows={4}
             style={{ width: "100%", padding: "8px", marginTop: "5px" }}
@@ -110,6 +112,7 @@ export default function Home() {
               name="branchName"
               type="text"
               placeholder="ai-changes"
+              defaultValue="ai-add-comments"
               required
               style={{ width: "100%", padding: "8px", marginTop: "5px" }}
             />
@@ -137,6 +140,7 @@ export default function Home() {
             name="prTitle"
             type="text"
             placeholder="AI: Add new feature"
+            defaultValue="AI: Add helpful code comments"
             required
             style={{ width: "100%", padding: "8px", marginTop: "5px" }}
           />
