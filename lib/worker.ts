@@ -12,7 +12,13 @@ import { parseRepositoryUrl, createPullRequest } from "./github";
  * Run job to create AI-powered code changes
  */
 export async function runAIChangeJob(jobId: string): Promise<void> {
-  const job = getJob(jobId);
+  let job;
+  try {
+    job = getJob(jobId);
+  } catch (e) {
+    console.error(`Failed to get job ${jobId}:`, e);
+    return;
+  }
   if (!job) {
     console.error(`Job ${jobId} not found`);
     return;

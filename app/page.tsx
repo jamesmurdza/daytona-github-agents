@@ -46,28 +46,34 @@ export default function Home() {
   }, [pollInterval]);
 
   async function startJob(payload: any): Promise<string | null> {
-    try {
-      const res = await fetch("/api/jobs", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+    const res = await fetch("/api/jobs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
 
-      const data = await res.json();
+    if (!res.ok) {
+      let errorMsg = `Server error (${res.status})`;
+      try {
+        const data = await res.json();
+        if (data.error) errorMsg = data.error;
+      } catch {}
+      throw new Error(errorMsg);
+    }
 
-      if (data.success && data.jobId) {
-        return data.jobId;
-      } else {
-        throw new Error(data.error || "Failed to start job");
-      }
-    } catch (err) {
-      throw err;
+    const data = await res.json();
+
+    if (data.success && data.jobId) {
+      return data.jobId;
+    } else {
+      throw new Error(data.error || "Failed to start job");
     }
   }
 
   async function pollJobStatus(id: string): Promise<void> {
     try {
       const res = await fetch(`/api/jobs/${id}`);
+      if (!res.ok) return; // skip this poll cycle on server error
       const data = await res.json();
 
       if (data.success) {
@@ -87,6 +93,7 @@ export default function Home() {
   async function fetchLogs(id: string): Promise<void> {
     try {
       const res = await fetch(`/api/jobs/${id}/logs`);
+      if (!res.ok) return; // skip this poll cycle on server error
       const data: LogData = await res.json();
 
       if (data.success) {
