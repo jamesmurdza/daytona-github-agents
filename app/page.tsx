@@ -73,7 +73,19 @@ export default function Home() {
   async function pollJobStatus(id: string): Promise<void> {
     try {
       const res = await fetch(`/api/jobs/${id}`);
-      if (!res.ok) return; // skip this poll cycle on server error
+      if (!res.ok) {
+        // If job not found (404), stop polling — job was lost (e.g. server restart)
+        if (res.status === 404) {
+          if (pollInterval) clearInterval(pollInterval);
+          setPollInterval(null);
+          setJobStatus((prev) =>
+            prev
+              ? { ...prev, status: "failed", result: { success: false, error: "Job not found — server may have restarted" } }
+              : prev
+          );
+        }
+        return;
+      }
       const data = await res.json();
 
       if (data.success) {
