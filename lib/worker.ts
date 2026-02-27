@@ -118,7 +118,8 @@ export async function runAIChangeJob(jobId: string): Promise<void> {
         repoPath,
         `AI changes: ${payload.prompt}`,
         gitUser.name,
-        gitUser.email
+        gitUser.email,
+        true
       );
     } catch (commitErr: any) {
       console.log(`DEBUG: commit error: ${commitErr.message}`);
