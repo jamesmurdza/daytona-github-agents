@@ -49,16 +49,29 @@ export async function runAIChangeJob(jobId: string): Promise<void> {
     const repoName = repo;
     const repoPath = `${workDir}/${repoName}`;
 
+    addLog(jobId, `DEBUG: workDir=${workDir}`);
+    addLog(jobId, `DEBUG: repoName=${repoName}`);
+    addLog(jobId, `DEBUG: repoPath=${repoPath}`);
+    addLog(jobId, `DEBUG: baseBranch=${payload.baseBranch}`);
+    addLog(jobId, `DEBUG: repositoryUrl=${payload.repositoryUrl}`);
+
     // Step 2: Clone repository (SDK v0.148 signature: url, path, branch?, commitId?, username?, password?)
     addLog(jobId, `Cloning repository: ${payload.repositoryUrl}`);
-    await sandbox.git.clone(
-      payload.repositoryUrl,
-      repoPath,
-      payload.baseBranch,
-      undefined, // commitId
-      "x-access-token", // username for token auth
-      payload.githubToken // password (token)
-    );
+    try {
+      await sandbox.git.clone(
+        payload.repositoryUrl,
+        repoPath,
+        payload.baseBranch,
+        undefined, // commitId
+        "x-access-token", // username for token auth
+        payload.githubToken // password (token)
+      );
+    } catch (cloneErr: any) {
+      addLog(jobId, `DEBUG: clone error: ${cloneErr.message}`);
+      addLog(jobId, `DEBUG: clone statusCode: ${cloneErr.statusCode}`);
+      addLog(jobId, `DEBUG: clone headers: ${JSON.stringify(cloneErr.headers)}`);
+      throw cloneErr;
+    }
     addLog(jobId, "Repository cloned successfully");
     updateProgress(jobId, 30);
 
