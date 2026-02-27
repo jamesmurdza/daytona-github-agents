@@ -48,12 +48,10 @@ export async function runAIChangeJob(jobId: string): Promise<void> {
     const repoName = repo;
     const repoPath = repoName;
 
-    console.log(`DEBUG: workDir=${workDir}`);
     console.log(`DEBUG: repoName=${repoName}`);
     console.log(`DEBUG: repoPath=${repoPath}`);
     console.log(`DEBUG: baseBranch=${payload.baseBranch}`);
     console.log(`DEBUG: repositoryUrl=${payload.repositoryUrl}`);
-    addLog(jobId, `DEBUG: workDir=${workDir}`);
     addLog(jobId, `DEBUG: repoName=${repoName}`);
     addLog(jobId, `DEBUG: repoPath=${repoPath}`);
     addLog(jobId, `DEBUG: baseBranch=${payload.baseBranch}`);
