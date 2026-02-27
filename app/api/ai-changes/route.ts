@@ -48,7 +48,7 @@ export async function POST(request: NextRequest) {
       repoPath,
       payload.baseBranch,
       undefined, // commitId
-      "x-access-token", // username for token auth
+      "git", // username for token auth
       payload.githubToken // password (token)
     );
     console.log("Repository cloned successfully");
@@ -92,7 +92,7 @@ export async function POST(request: NextRequest) {
     console.log("Pushing branch...");
     await sandbox.git.push(
       repoPath,
-      "x-access-token",
+      "git",
       payload.githubToken
     );
     console.log("Branch pushed successfully");
