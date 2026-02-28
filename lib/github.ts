@@ -71,10 +71,11 @@ export async function createPullRequest(
 /**
  * Get authenticated user's name and email from GitHub token
  */
-export async function getGitHubUser(token: string): Promise<{ name: string; email: string }> {
+export async function getGitHubUser(token: string): Promise<{ username: string; name: string; email: string }> {
   const octokit = new Octokit({ auth: token });
   const { data } = await octokit.rest.users.getAuthenticated();
   return {
+    username: data.login,
     name: data.name || data.login,
     email: data.email || `${data.login}@users.noreply.github.com`,
   };

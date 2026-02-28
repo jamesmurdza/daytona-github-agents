@@ -63,7 +63,7 @@ export async function runAIChangeJob(jobId: string): Promise<void> {
         repoPath,
         payload.baseBranch,
         undefined, // commitId
-        "git", // username for token auth
+        gitUser.username, // GitHub username for token auth
         payload.githubToken // password (token)
       );
     } catch (cloneErr: any) {
@@ -135,7 +135,7 @@ export async function runAIChangeJob(jobId: string): Promise<void> {
     addLog(jobId, "Pushing branch to remote...");
     await sandbox.git.push(
       repoPath,
-      gitUser.name,
+      gitUser.username,
       payload.githubToken
     );
     addLog(jobId, "Branch pushed successfully");
