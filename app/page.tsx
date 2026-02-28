@@ -520,6 +520,24 @@ function SettingsModal({
   );
 }
 
+// ─── localStorage helpers for job ID tracking ───────────────────────────────
+function getMyJobIds(): string[] {
+  try {
+    const raw = localStorage.getItem("my_job_ids");
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function addMyJobId(id: string): void {
+  const ids = getMyJobIds();
+  if (!ids.includes(id)) {
+    ids.unshift(id); // newest first
+    localStorage.setItem("my_job_ids", JSON.stringify(ids));
+  }
+}
+
 // ─── Main Dashboard ──────────────────────────────────────────────────────────
 export default function Dashboard() {
   // Settings state
@@ -575,14 +593,24 @@ export default function Dashboard() {
     []
   );
 
-  // Poll all jobs
+  // Poll only this browser's jobs
   const fetchJobs = useCallback(async () => {
     try {
+      const myIds = getMyJobIds();
+      if (myIds.length === 0) {
+        setJobs([]);
+        return;
+      }
+
       const res = await fetch("/api/jobs");
       if (!res.ok) return;
       const data = await res.json();
       if (data.success) {
-        setJobs(data.jobs);
+        // Filter to only jobs belonging to this browser
+        const myJobs = (data.jobs as JobSummary[]).filter((j) =>
+          myIds.includes(j.id)
+        );
+        setJobs(myJobs);
       }
     } catch {
       // silent
@@ -681,6 +709,11 @@ export default function Dashboard() {
       const data = await res.json();
       if (!data.success) {
         throw new Error(data.error || "Failed to start task");
+      }
+
+      // Track this job in localStorage for this browser
+      if (data.jobId) {
+        addMyJobId(data.jobId);
       }
 
       // Clear the title field, refresh job list
