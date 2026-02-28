@@ -89,7 +89,6 @@ export async function runAIChangeJob(jobId: string): Promise<void> {
     addLog(jobId, `Agent command: ${agentCommand}`);
 
     // Execute agent command (blocks until complete, timeout 0 = no timeout)
-    addLog(jobId, "Streaming agent output...");
     const result = await sandbox.process.executeCommand(
       `${agentCommand}`,
       repoPath,
