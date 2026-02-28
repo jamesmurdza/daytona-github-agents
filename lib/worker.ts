@@ -107,6 +107,9 @@ export async function runAIChangeJob(jobId: string): Promise<void> {
 
     await ptyHandle.waitForConnection();
 
+    // Small delay to let the shell fully initialize
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+
     // Send the command, then exit the shell when done
     ptyHandle.sendInput(`cd ${repoPath} && ${agentCommand}; exit\n`);
 
