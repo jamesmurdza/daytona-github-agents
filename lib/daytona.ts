@@ -41,7 +41,7 @@ export function getAgentCommand(agent: "claude" | "codex" | "opencode", promptFi
     case "codex":
       return `codex "${readPrompt}"`;
     case "opencode":
-      return `opencode run "${readPrompt}"`;
+      return `opencode --model opencode/big-pickle run "${readPrompt}"`;
     default:
       throw new Error(`Unknown agent: ${agent}`);
   }
