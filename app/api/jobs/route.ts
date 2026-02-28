@@ -21,6 +21,8 @@ export async function POST(request: NextRequest) {
       baseBranch: validated.baseBranch,
       branchName: validated.branchName,
       agent: validated.agent,
+      anthropicApiKey: validated.anthropicApiKey,
+      openaiApiKey: validated.openaiApiKey,
       prConfig: validated.prConfig,
     });
 

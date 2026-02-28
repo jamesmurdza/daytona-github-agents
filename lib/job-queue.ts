@@ -23,6 +23,8 @@ export interface Job {
     baseBranch: string;
     branchName: string;
     agent: "claude" | "codex" | "opencode";
+    anthropicApiKey?: string;
+    openaiApiKey?: string;
     prConfig: {
       title: string;
       description?: string;

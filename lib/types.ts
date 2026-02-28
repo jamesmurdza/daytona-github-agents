@@ -8,6 +8,8 @@ export const AIChangeRequestSchema = z.object({
   baseBranch: z.string().default("main"),
   branchName: z.string().min(1, "Branch name is required"),
   agent: z.enum(["claude", "codex", "opencode"]).default("opencode"),
+  anthropicApiKey: z.string().optional(),
+  openaiApiKey: z.string().optional(),
   prConfig: z.object({
     title: z.string().min(1, "PR title is required"),
     description: z.string().optional(),

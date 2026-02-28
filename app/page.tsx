@@ -39,6 +39,8 @@ interface LogData {
 export default function Home() {
   const [loading, setLoading] = useState(false);
   const [storedToken, setStoredToken] = useState<string>("");
+  const [storedAnthropicKey, setStoredAnthropicKey] = useState<string>("");
+  const [storedOpenAIKey, setStoredOpenAIKey] = useState<string>("");
   const [jobStatus, setJobStatus] = useState<JobStatus | null>(null);
   const [logs, setLogs] = useState<string[]>([]);
   const [pollInterval, setPollInterval] = useState<NodeJS.Timeout | null>(null);
@@ -48,7 +50,11 @@ export default function Home() {
   // Load token from localStorage on mount
   useEffect(() => {
     const saved = localStorage.getItem("github_token") || "";
+    const savedAnthropic = localStorage.getItem("anthropic_api_key") || "";
+    const savedOpenAI = localStorage.getItem("openai_api_key") || "";
     setStoredToken(saved);
+    setStoredAnthropicKey(savedAnthropic);
+    setStoredOpenAIKey(savedOpenAI);
   }, []);
 
   // Cleanup polling on unmount
@@ -137,10 +143,17 @@ export default function Home() {
 
     const formData = new FormData(e.currentTarget);
     const token = formData.get("githubToken") as string;
+    const anthropicKey = formData.get("anthropicApiKey") as string;
+    const openaiKey = formData.get("openaiApiKey") as string;
 
-    // Save token to localStorage if provided
     if (token) {
       localStorage.setItem("github_token", token);
+    }
+    if (anthropicKey) {
+      localStorage.setItem("anthropic_api_key", anthropicKey);
+    }
+    if (openaiKey) {
+      localStorage.setItem("openai_api_key", openaiKey);
     }
 
     const payload = {
@@ -150,6 +163,8 @@ export default function Home() {
       baseBranch: formData.get("baseBranch") || "main",
       branchName: formData.get("branchName"),
       agent: formData.get("agent") || "opencode",
+      anthropicApiKey: anthropicKey,
+      openaiApiKey: openaiKey,
       prConfig: {
         title: formData.get("prTitle"),
         description: formData.get("prDescription"),
@@ -239,6 +254,42 @@ export default function Home() {
           {storedToken && (
             <small style={{ display: "block", marginTop: "5px", color: "#666" }}>
               ✓ Token stored in browser
+            </small>
+          )}
+        </div>
+
+        <div>
+          <label htmlFor="anthropicApiKey">Anthropic API Key (for Claude/OpenCode):</label>
+          <input
+            id="anthropicApiKey"
+            name="anthropicApiKey"
+            type="password"
+            placeholder="sk-ant-..."
+            defaultValue={storedAnthropicKey}
+            disabled={isJobRunning}
+            style={{ width: "100%", padding: "8px", marginTop: "5px" }}
+          />
+          {storedAnthropicKey && (
+            <small style={{ display: "block", marginTop: "5px", color: "#666" }}>
+              ✓ API key stored in browser
+            </small>
+          )}
+        </div>
+
+        <div>
+          <label htmlFor="openaiApiKey">OpenAI API Key (for Codex):</label>
+          <input
+            id="openaiApiKey"
+            name="openaiApiKey"
+            type="password"
+            placeholder="sk-..."
+            defaultValue={storedOpenAIKey}
+            disabled={isJobRunning}
+            style={{ width: "100%", padding: "8px", marginTop: "5px" }}
+          />
+          {storedOpenAIKey && (
+            <small style={{ display: "block", marginTop: "5px", color: "#666" }}>
+              ✓ API key stored in browser
             </small>
           )}
         </div>

@@ -33,15 +33,30 @@ export async function createSandbox() {
 /**
  * Get agent command that reads the prompt from a file
  */
-export function getAgentCommand(agent: "claude" | "codex" | "opencode", promptFile: string): string {
-  const readPrompt = `$(cat ${promptFile})`;
+export function getAgentCommand(
+  agent: "claude" | "codex" | "opencode",
+  promptFile: string,
+  anthropicApiKey?: string,
+  openaiApiKey?: string
+): string {
+  const envSetup: string[] = [];
+
+  if (anthropicApiKey) {
+    envSetup.push(`export ANTHROPIC_API_KEY='${anthropicApiKey}'`);
+  }
+  if (openaiApiKey) {
+    envSetup.push(`export OPENAI_API_KEY='${openaiApiKey}'`);
+  }
+
+  const envPrefix = envSetup.length > 0 ? envSetup.join(" && ") + " && " : "";
+
   switch (agent) {
     case "claude":
-      return `claude --dangerously-skip-permissions -p "${readPrompt}"`;
+      return `${envPrefix}claude --dangerously-skip-permissions -p "$(cat ${promptFile})"`;
     case "codex":
-      return `codex "${readPrompt}"`;
+      return `${envPrefix}codex "$(cat ${promptFile})"`;
     case "opencode":
-      return `opencode --model opencode/big-pickle run "${readPrompt}"`;
+      return `${envPrefix}opencode --model opencode/big-pickle run "$(cat ${promptFile})"`;
     default:
       throw new Error(`Unknown agent: ${agent}`);
   }

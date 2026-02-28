@@ -86,7 +86,12 @@ export async function runAIChangeJob(jobId: string): Promise<void> {
       PROMPT_FILE
     );
 
-    const agentCommand = getAgentCommand(payload.agent, PROMPT_FILE);
+    const agentCommand = getAgentCommand(
+      payload.agent,
+      PROMPT_FILE,
+      payload.anthropicApiKey,
+      payload.openaiApiKey
+    );
 
     // Create a session for the agent
     await sandbox.process.createSession(AGENT_SESSION);
