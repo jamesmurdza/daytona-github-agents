@@ -107,8 +107,8 @@ export async function runAIChangeJob(jobId: string): Promise<void> {
 
     await ptyHandle.waitForConnection();
 
-    // Send the command
-    ptyHandle.sendInput(`cd ${repoPath} && ${agentCommand}\n`);
+    // Send the command, then exit the shell when done
+    ptyHandle.sendInput(`cd ${repoPath} && ${agentCommand}; exit\n`);
 
     // Wait for the agent to finish
     addLog(jobId, "Streaming agent output...");
