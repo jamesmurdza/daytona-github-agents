@@ -2,14 +2,15 @@
 
 import { FormEvent, useState, useEffect, useMemo } from "react";
 
-const adjectives = ["swift", "bright", "calm", "bold", "cool", "keen", "warm", "wild", "fair", "glad"];
-const nouns = ["river", "cloud", "leaf", "stone", "wave", "flame", "frost", "bloom", "drift", "spark"];
+const words = [
+  "swift", "bright", "calm", "bold", "cool", "keen", "warm", "wild", "fair", "glad",
+  "river", "cloud", "leaf", "stone", "wave", "flame", "frost", "bloom", "drift", "spark",
+  "amber", "coral", "maple", "cedar", "iron", "sage", "dusk", "dawn", "pine", "jade",
+];
 
 function randomBranchName(): string {
-  const adj = adjectives[Math.floor(Math.random() * adjectives.length)];
-  const noun = nouns[Math.floor(Math.random() * nouns.length)];
-  const num = Math.floor(Math.random() * 100);
-  return `ai-${adj}-${noun}-${num}`;
+  const pick = () => words[Math.floor(Math.random() * words.length)];
+  return `${pick()}-${pick()}-${pick()}`;
 }
 
 interface JobStatus {
