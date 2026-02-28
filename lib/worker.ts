@@ -8,6 +8,7 @@ import {
 import { createSandbox, getAgentCommand } from "./daytona";
 import { parseRepositoryUrl, createPullRequest, getGitHubUser, checkBranchExists } from "./github";
 
+const PROMPT_FILE = "/tmp/prompt.txt";
 const AGENT_SESSION = "agent-session";
 
 /**
@@ -76,12 +77,17 @@ export async function runAIChangeJob(jobId: string): Promise<void> {
     addLog(jobId, "Branch created successfully");
     updateProgress(jobId, 40);
 
-    // Step 4: Run agent via session
+    // Step 4: Write prompt to file and run agent via session
     addLog(jobId, `Running ${payload.agent} agent...`);
+
+    await sandbox.fs.uploadFile(
+      Buffer.from(payload.prompt),
+      PROMPT_FILE
+    );
 
     const agentCommand = getAgentCommand(
       payload.agent,
-      payload.prompt,
+      PROMPT_FILE,
       payload.anthropicApiKey,
       payload.openaiApiKey
     );
