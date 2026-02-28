@@ -28,14 +28,11 @@ export async function createSandbox() {
 }
 
 /**
- * Get agent command for the given agent type
- */
-/**
- * Get agent command that reads the prompt from a file
+ * Get agent command with the prompt passed inline
  */
 export function getAgentCommand(
   agent: "claude" | "codex" | "opencode",
-  promptFile: string,
+  prompt: string,
   anthropicApiKey?: string,
   openaiApiKey?: string
 ): string {
@@ -50,13 +47,16 @@ export function getAgentCommand(
 
   const envPrefix = envVars.length > 0 ? envVars.join(" ") + " " : "";
 
+  // Escape single quotes in the prompt for safe shell embedding
+  const escaped = prompt.replace(/'/g, "'\\''");
+
   switch (agent) {
     case "claude":
-      return `${envPrefix}claude --dangerously-skip-permissions -p "$(cat ${promptFile})"`;
+      return `${envPrefix}claude --dangerously-skip-permissions -p '${escaped}'`;
     case "codex":
-      return `${envPrefix}codex "$(cat ${promptFile})"`;
+      return `${envPrefix}codex '${escaped}'`;
     case "opencode":
-      return `${envPrefix}opencode --model anthropic/claude-sonnet-4-6 run "$(cat ${promptFile})"`;
+      return `${envPrefix}opencode --model anthropic/claude-sonnet-4-6 run '${escaped}'`;
     default:
       throw new Error(`Unknown agent: ${agent}`);
   }
