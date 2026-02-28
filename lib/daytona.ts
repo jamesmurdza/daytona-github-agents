@@ -39,16 +39,16 @@ export function getAgentCommand(
   anthropicApiKey?: string,
   openaiApiKey?: string
 ): string {
-  const envSetup: string[] = [];
+  const envVars: string[] = [];
 
   if (anthropicApiKey) {
-    envSetup.push(`export ANTHROPIC_API_KEY='${anthropicApiKey}'`);
+    envVars.push(`ANTHROPIC_API_KEY='${anthropicApiKey}'`);
   }
   if (openaiApiKey) {
-    envSetup.push(`export OPENAI_API_KEY='${openaiApiKey}'`);
+    envVars.push(`OPENAI_API_KEY='${openaiApiKey}'`);
   }
 
-  const envPrefix = envSetup.length > 0 ? envSetup.join(" && ") + " && " : "";
+  const envPrefix = envVars.length > 0 ? envVars.join(" ") + " " : "";
 
   switch (agent) {
     case "claude":
