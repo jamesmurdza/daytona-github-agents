@@ -4,7 +4,7 @@ import { z } from "zod";
 export const AIChangeRequestSchema = z.object({
   repositoryUrl: z.string().url("Invalid repository URL"),
   githubToken: z.string().min(1, "GitHub token is required"),
-  prompt: z.string().min(1, "Prompt is required"),
+  prompt: z.string().optional(),
   baseBranch: z.string().default("main"),
   branchName: z.string().min(1, "Branch name is required"),
   agent: z.enum(["claude", "codex", "opencode"]).default("claude"),

@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Daytona AI Changes",
-  description: "AI-powered code changes via Daytona and GitHub",
+  title: "Daytona Tasks",
+  description: "AI-powered code changes dashboard",
 };
 
 export default function RootLayout({
@@ -12,7 +12,16 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body style={{ fontFamily: "system-ui, -apple-system, sans-serif" }}>
+      <body
+        style={{
+          margin: 0,
+          padding: 0,
+          fontFamily:
+            "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', system-ui, sans-serif",
+          WebkitFontSmoothing: "antialiased",
+          overflow: "hidden",
+        }}
+      >
         {children}
       </body>
     </html>

@@ -1,25 +1,31 @@
 "use client";
 
-import { FormEvent, useState, useEffect, useMemo } from "react";
+import { FormEvent, useState, useEffect, useCallback, useRef } from "react";
 
+// ─── Random branch name generator ────────────────────────────────────────────
 const words = [
-  "swift", "bright", "calm", "bold", "cool", "keen", "warm", "wild", "fair", "glad",
-  "river", "cloud", "leaf", "stone", "wave", "flame", "frost", "bloom", "drift", "spark",
-  "amber", "coral", "maple", "cedar", "iron", "sage", "dusk", "dawn", "pine", "jade",
+  "swift","bright","calm","bold","cool","keen","warm","wild","fair","glad",
+  "river","cloud","leaf","stone","wave","flame","frost","bloom","drift","spark",
+  "amber","coral","maple","cedar","iron","sage","dusk","dawn","pine","jade",
 ];
-
 function randomBranchName(): string {
   const pick = () => words[Math.floor(Math.random() * words.length)];
   return `${pick()}-${pick()}-${pick()}`;
 }
 
-interface JobStatus {
+// ─── Types ───────────────────────────────────────────────────────────────────
+interface JobSummary {
   id: string;
   status: "pending" | "running" | "completed" | "failed";
   progress: number;
   createdAt: string;
   startedAt?: string;
   completedAt?: string;
+  repositoryUrl: string;
+  branchName: string;
+  baseBranch: string;
+  agent: string;
+  title: string;
   result?: {
     success: boolean;
     prUrl?: string;
@@ -28,288 +34,455 @@ interface JobStatus {
   };
 }
 
-interface LogData {
-  success: boolean;
-  jobId: string;
-  status: string;
-  logs: string[];
-  progress: number;
+// ─── Icon components (pure CSS, no deps) ─────────────────────────────────────
+function Spinner({ size = 16 }: { size?: number }) {
+  return (
+    <span
+      style={{
+        display: "inline-block",
+        width: size,
+        height: size,
+        border: `2px solid #e0e0e0`,
+        borderTopColor: "#3b82f6",
+        borderRadius: "50%",
+        animation: "spin 0.6s linear infinite",
+      }}
+    />
+  );
 }
 
-export default function Home() {
-  const [loading, setLoading] = useState(false);
-  const [storedToken, setStoredToken] = useState<string>("");
-  const [storedAnthropicKey, setStoredAnthropicKey] = useState<string>("");
-  const [storedOpenAIKey, setStoredOpenAIKey] = useState<string>("");
-  const [selectedAgent, setSelectedAgent] = useState<string>("claude");
-  const [jobStatus, setJobStatus] = useState<JobStatus | null>(null);
-  const [logs, setLogs] = useState<string[]>([]);
-  const [pollInterval, setPollInterval] = useState<NodeJS.Timeout | null>(null);
+function CheckIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none">
+      <circle cx="8" cy="8" r="8" fill="#22c55e" />
+      <path d="M4.5 8.5L7 11L11.5 5.5" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
 
-  const defaultBranch = useMemo(() => randomBranchName(), []);
+function XIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none">
+      <circle cx="8" cy="8" r="8" fill="#ef4444" />
+      <path d="M5.5 5.5L10.5 10.5M10.5 5.5L5.5 10.5" stroke="white" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
 
-  // Load token from localStorage on mount
+function PendingIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none">
+      <circle cx="8" cy="8" r="7" stroke="#94a3b8" strokeWidth="2" fill="none" />
+      <circle cx="8" cy="8" r="2" fill="#94a3b8" />
+    </svg>
+  );
+}
+
+function GearIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5">
+      <path d="M10 13a3 3 0 100-6 3 3 0 000 6z" />
+      <path d="M11.5 1.5h-3l-.4 2.1a6.5 6.5 0 00-1.8 1l-2-.8-1.5 2.6 1.6 1.3a6.5 6.5 0 000 2.1l-1.6 1.3 1.5 2.6 2-.8a6.5 6.5 0 001.8 1l.4 2.1h3l.4-2.1a6.5 6.5 0 001.8-1l2 .8 1.5-2.6-1.6-1.3a6.5 6.5 0 000-2.1l1.6-1.3-1.5-2.6-2 .8a6.5 6.5 0 00-1.8-1z" />
+    </svg>
+  );
+}
+
+function StatusIcon({ status }: { status: string }) {
+  switch (status) {
+    case "running":
+      return <Spinner size={16} />;
+    case "completed":
+      return <CheckIcon size={16} />;
+    case "failed":
+      return <XIcon size={16} />;
+    default:
+      return <PendingIcon size={16} />;
+  }
+}
+
+// ─── Styles ──────────────────────────────────────────────────────────────────
+const styles = {
+  page: {
+    display: "flex",
+    flexDirection: "column" as const,
+    height: "100vh",
+    backgroundColor: "#f8f9fb",
+    color: "#1a1a2e",
+    overflow: "hidden",
+  },
+  header: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: "12px 24px",
+    borderBottom: "1px solid #e2e8f0",
+    backgroundColor: "#fff",
+    flexShrink: 0,
+  },
+  logo: {
+    fontSize: "15px",
+    fontWeight: 700,
+    letterSpacing: "-0.3px",
+    color: "#0f172a",
+  },
+  headerRight: {
+    display: "flex",
+    alignItems: "center",
+    gap: "12px",
+  },
+  settingsBtn: {
+    display: "flex",
+    alignItems: "center",
+    gap: "6px",
+    padding: "6px 12px",
+    border: "1px solid #e2e8f0",
+    borderRadius: "6px",
+    background: "none",
+    cursor: "pointer",
+    fontSize: "13px",
+    color: "#475569",
+  },
+  // Quick add bar
+  addBar: {
+    display: "flex",
+    gap: "10px",
+    padding: "16px 24px",
+    borderBottom: "1px solid #e2e8f0",
+    backgroundColor: "#fff",
+    alignItems: "flex-end",
+    flexShrink: 0,
+  },
+  fieldGroup: {
+    display: "flex",
+    flexDirection: "column" as const,
+    gap: "4px",
+  },
+  fieldLabel: {
+    fontSize: "11px",
+    fontWeight: 600,
+    color: "#64748b",
+    textTransform: "uppercase" as const,
+    letterSpacing: "0.5px",
+  },
+  input: {
+    padding: "8px 12px",
+    border: "1px solid #e2e8f0",
+    borderRadius: "6px",
+    fontSize: "13px",
+    outline: "none",
+    backgroundColor: "#f8f9fb",
+    transition: "border-color 0.15s",
+    color: "#0f172a",
+  },
+  submitBtn: {
+    padding: "8px 20px",
+    backgroundColor: "#3b82f6",
+    color: "#fff",
+    border: "none",
+    borderRadius: "6px",
+    fontSize: "13px",
+    fontWeight: 600,
+    cursor: "pointer",
+    whiteSpace: "nowrap" as const,
+    height: "36px",
+    flexShrink: 0,
+  },
+  submitBtnDisabled: {
+    opacity: 0.5,
+    cursor: "not-allowed" as const,
+  },
+  // Main content
+  mainContent: {
+    display: "flex",
+    flex: 1,
+    overflow: "hidden",
+  },
+  // Table area
+  tableArea: {
+    flex: 1,
+    overflow: "auto",
+    padding: "0",
+  },
+  table: {
+    width: "100%",
+    borderCollapse: "collapse" as const,
+    fontSize: "13px",
+  },
+  th: {
+    textAlign: "left" as const,
+    padding: "10px 16px",
+    borderBottom: "2px solid #e2e8f0",
+    fontSize: "11px",
+    fontWeight: 600,
+    color: "#64748b",
+    textTransform: "uppercase" as const,
+    letterSpacing: "0.5px",
+    backgroundColor: "#f8f9fb",
+    position: "sticky" as const,
+    top: 0,
+    zIndex: 1,
+  },
+  td: {
+    padding: "10px 16px",
+    borderBottom: "1px solid #f1f5f9",
+    verticalAlign: "middle" as const,
+  },
+  tr: {
+    cursor: "pointer",
+    transition: "background-color 0.1s",
+  },
+  trSelected: {
+    backgroundColor: "#eff6ff",
+  },
+  trHover: {
+    backgroundColor: "#f8fafc",
+  },
+  // Side panel
+  sidePanel: {
+    width: "420px",
+    borderLeft: "1px solid #e2e8f0",
+    backgroundColor: "#fff",
+    display: "flex",
+    flexDirection: "column" as const,
+    flexShrink: 0,
+    overflow: "hidden",
+  },
+  sidePanelHeader: {
+    padding: "14px 16px",
+    borderBottom: "1px solid #e2e8f0",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    flexShrink: 0,
+  },
+  sidePanelTitle: {
+    fontSize: "13px",
+    fontWeight: 600,
+    color: "#0f172a",
+  },
+  closeBtn: {
+    background: "none",
+    border: "none",
+    fontSize: "18px",
+    cursor: "pointer",
+    color: "#94a3b8",
+    padding: "2px 6px",
+    borderRadius: "4px",
+    lineHeight: 1,
+  },
+  logContainer: {
+    flex: 1,
+    overflow: "auto",
+    padding: "12px 16px",
+    backgroundColor: "#0f172a",
+    fontFamily: "'SF Mono', 'Fira Code', 'Consolas', monospace",
+    fontSize: "11px",
+    lineHeight: "1.6",
+    color: "#cbd5e1",
+  },
+  // Settings modal
+  overlay: {
+    position: "fixed" as const,
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "rgba(0,0,0,0.3)",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 100,
+  },
+  modal: {
+    backgroundColor: "#fff",
+    borderRadius: "12px",
+    padding: "28px",
+    width: "460px",
+    maxWidth: "90vw",
+    boxShadow: "0 20px 60px rgba(0,0,0,0.15)",
+  },
+  modalTitle: {
+    fontSize: "16px",
+    fontWeight: 700,
+    marginBottom: "20px",
+    color: "#0f172a",
+  },
+  modalField: {
+    marginBottom: "16px",
+  },
+  modalLabel: {
+    display: "block",
+    fontSize: "12px",
+    fontWeight: 600,
+    color: "#475569",
+    marginBottom: "6px",
+  },
+  modalInput: {
+    width: "100%",
+    padding: "8px 12px",
+    border: "1px solid #e2e8f0",
+    borderRadius: "6px",
+    fontSize: "13px",
+    outline: "none",
+    backgroundColor: "#f8f9fb",
+    boxSizing: "border-box" as const,
+    color: "#0f172a",
+  },
+  modalBtnRow: {
+    display: "flex",
+    justifyContent: "flex-end",
+    gap: "8px",
+    marginTop: "20px",
+  },
+  modalBtnCancel: {
+    padding: "8px 16px",
+    border: "1px solid #e2e8f0",
+    borderRadius: "6px",
+    background: "none",
+    fontSize: "13px",
+    cursor: "pointer",
+    color: "#475569",
+  },
+  modalBtnSave: {
+    padding: "8px 16px",
+    border: "none",
+    borderRadius: "6px",
+    backgroundColor: "#3b82f6",
+    color: "#fff",
+    fontSize: "13px",
+    fontWeight: 600,
+    cursor: "pointer",
+  },
+  // Misc
+  badge: (color: string, bg: string) => ({
+    display: "inline-block",
+    padding: "2px 8px",
+    borderRadius: "10px",
+    fontSize: "11px",
+    fontWeight: 600,
+    color,
+    backgroundColor: bg,
+  }),
+  repoText: {
+    fontFamily: "'SF Mono', 'Fira Code', 'Consolas', monospace",
+    fontSize: "12px",
+    color: "#3b82f6",
+  },
+  branchText: {
+    fontFamily: "'SF Mono', 'Fira Code', 'Consolas', monospace",
+    fontSize: "12px",
+    color: "#7c3aed",
+  },
+  emptyState: {
+    textAlign: "center" as const,
+    padding: "80px 20px",
+    color: "#94a3b8",
+  },
+  prLink: {
+    display: "inline-block",
+    marginTop: "8px",
+    padding: "4px 10px",
+    backgroundColor: "#ecfdf5",
+    color: "#059669",
+    borderRadius: "4px",
+    fontSize: "12px",
+    fontWeight: 500,
+    textDecoration: "none",
+  },
+  errorText: {
+    color: "#ef4444",
+    fontSize: "12px",
+    marginTop: "4px",
+  },
+  progressBar: {
+    width: "60px",
+    height: "4px",
+    backgroundColor: "#e2e8f0",
+    borderRadius: "2px",
+    overflow: "hidden" as const,
+    display: "inline-block",
+    verticalAlign: "middle",
+    marginLeft: "6px",
+  },
+  progressFill: (pct: number) => ({
+    height: "100%",
+    width: `${pct}%`,
+    backgroundColor: "#3b82f6",
+    borderRadius: "2px",
+    transition: "width 0.3s ease",
+  }),
+} as const;
+
+// ─── Settings Modal ──────────────────────────────────────────────────────────
+function SettingsModal({
+  open,
+  onClose,
+  settings,
+  onSave,
+}: {
+  open: boolean;
+  onClose: () => void;
+  settings: {
+    githubToken: string;
+    anthropicApiKey: string;
+    openaiApiKey: string;
+    defaultAgent: string;
+    defaultRepo: string;
+  };
+  onSave: (s: typeof settings) => void;
+}) {
+  const [local, setLocal] = useState(settings);
+
   useEffect(() => {
-    const saved = localStorage.getItem("github_token") || "";
-    const savedAnthropic = localStorage.getItem("anthropic_api_key") || "";
-    const savedOpenAI = localStorage.getItem("openai_api_key") || "";
-    setStoredToken(saved);
-    setStoredAnthropicKey(savedAnthropic);
-    setStoredOpenAIKey(savedOpenAI);
-  }, []);
+    setLocal(settings);
+  }, [settings, open]);
 
-  // Cleanup polling on unmount
-  useEffect(() => {
-    return () => {
-      if (pollInterval) clearInterval(pollInterval);
-    };
-  }, [pollInterval]);
-
-  async function startJob(payload: any): Promise<string | null> {
-    const res = await fetch("/api/jobs", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-
-    if (!res.ok) {
-      let errorMsg = `Server error (${res.status})`;
-      try {
-        const data = await res.json();
-        if (data.error) errorMsg = data.error;
-      } catch {}
-      throw new Error(errorMsg);
-    }
-
-    const data = await res.json();
-
-    if (data.success && data.jobId) {
-      return data.jobId;
-    } else {
-      throw new Error(data.error || "Failed to start job");
-    }
-  }
-
-  async function pollJobStatus(id: string): Promise<void> {
-    try {
-      const res = await fetch(`/api/jobs/${id}`);
-      if (!res.ok) {
-        // If job not found (404), stop polling — job was lost (e.g. server restart)
-        if (res.status === 404) {
-          if (pollInterval) clearInterval(pollInterval);
-          setPollInterval(null);
-          setJobStatus((prev) =>
-            prev
-              ? { ...prev, status: "failed", result: { success: false, error: "Job not found — server may have restarted" } }
-              : prev
-          );
-        }
-        return;
-      }
-      const data = await res.json();
-
-      if (data.success) {
-        setJobStatus(data.job);
-
-        // Stop polling if job is done
-        if (data.job.status === "completed" || data.job.status === "failed") {
-          if (pollInterval) clearInterval(pollInterval);
-          setPollInterval(null);
-        }
-      }
-    } catch (err) {
-      console.error("Failed to poll job status:", err);
-    }
-  }
-
-  async function fetchLogs(id: string): Promise<void> {
-    try {
-      const res = await fetch(`/api/jobs/${id}/logs`);
-      if (!res.ok) return; // skip this poll cycle on server error
-      const data: LogData = await res.json();
-
-      if (data.success) {
-        setLogs(data.logs);
-      }
-    } catch (err) {
-      console.error("Failed to fetch logs:", err);
-    }
-  }
-
-  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setLoading(true);
-    setJobStatus(null);
-    setLogs([]);
-
-    const formData = new FormData(e.currentTarget);
-    const token = formData.get("githubToken") as string;
-    const anthropicKey = (formData.get("anthropicApiKey") as string) || "";
-    const openaiKey = (formData.get("openaiApiKey") as string) || "";
-
-    if (token) {
-      localStorage.setItem("github_token", token);
-    }
-    if (anthropicKey) {
-      localStorage.setItem("anthropic_api_key", anthropicKey);
-    }
-    if (openaiKey) {
-      localStorage.setItem("openai_api_key", openaiKey);
-    }
-
-    const payload = {
-      repositoryUrl: formData.get("repositoryUrl"),
-      githubToken: token,
-      prompt: formData.get("prompt"),
-      baseBranch: formData.get("baseBranch") || "main",
-      branchName: formData.get("branchName"),
-      agent: formData.get("agent") || "claude",
-      anthropicApiKey: anthropicKey,
-      openaiApiKey: openaiKey,
-      prConfig: {
-        title: formData.get("prTitle"),
-        description: formData.get("prDescription"),
-      },
-    };
-
-    try {
-      // Start the job
-      const newJobId = await startJob(payload);
-
-      if (!newJobId) {
-        throw new Error("No job ID returned");
-      }
-
-      setJobStatus({
-        id: newJobId,
-        status: "pending",
-        progress: 0,
-        createdAt: new Date().toISOString(),
-      });
-
-      // Start polling
-      const interval = setInterval(() => {
-        pollJobStatus(newJobId);
-        fetchLogs(newJobId);
-      }, 1000); // Poll every 1 second
-
-      setPollInterval(interval);
-
-      // Initial fetch
-      await pollJobStatus(newJobId);
-      await fetchLogs(newJobId);
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : String(err);
-      setJobStatus({
-        id: "error",
-        status: "failed",
-        progress: 0,
-        createdAt: new Date().toISOString(),
-        result: {
-          success: false,
-          error: errorMessage,
-        },
-      });
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  const isJobRunning = jobStatus?.status === "running";
+  if (!open) return null;
 
   return (
-    <main style={{ maxWidth: "800px", margin: "50px auto", padding: "20px" }}>
-      <h1>🤖 AI Code Changes via Daytona</h1>
-      <p>Generate pull requests with AI-powered code changes</p>
+    <div style={styles.overlay} onClick={onClose}>
+      <div style={styles.modal} onClick={(e) => e.stopPropagation()}>
+        <div style={styles.modalTitle}>Settings</div>
 
-      <form
-        onSubmit={handleSubmit}
-        style={{ display: "flex", flexDirection: "column", gap: "15px" }}
-      >
-        <div>
-          <label htmlFor="repositoryUrl">Repository URL:</label>
+        <div style={styles.modalField}>
+          <label style={styles.modalLabel}>GitHub Token</label>
           <input
-            id="repositoryUrl"
-            name="repositoryUrl"
-            type="text"
-            placeholder="https://github.com/user/repo.git"
-            defaultValue="https://github.com/jamesmurdza/slopslopslop"
-            required
-            disabled={isJobRunning}
-            style={{ width: "100%", padding: "8px", marginTop: "5px" }}
-          />
-        </div>
-
-        <div>
-          <label htmlFor="githubToken">GitHub Token:</label>
-          <input
-            id="githubToken"
-            name="githubToken"
             type="password"
             placeholder="ghp_..."
-            defaultValue={storedToken}
-            required
-            disabled={isJobRunning}
-            style={{ width: "100%", padding: "8px", marginTop: "5px" }}
-          />
-          {storedToken && (
-            <small style={{ display: "block", marginTop: "5px", color: "#666" }}>
-              ✓ Token stored in browser
-            </small>
-          )}
-        </div>
-
-        <div>
-          <label htmlFor="prompt">Prompt:</label>
-          <textarea
-            id="prompt"
-            name="prompt"
-            placeholder="Describe the changes you want..."
-            defaultValue="Add helpful code comments throughout the project to explain complex logic and improve code readability"
-            required
-            disabled={isJobRunning}
-            rows={4}
-            style={{ width: "100%", padding: "8px", marginTop: "5px" }}
+            value={local.githubToken}
+            onChange={(e) => setLocal({ ...local, githubToken: e.target.value })}
+            style={styles.modalInput}
           />
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
-          <div>
-            <label htmlFor="baseBranch">Base Branch:</label>
-            <input
-              id="baseBranch"
-              name="baseBranch"
-              type="text"
-              defaultValue="main"
-              disabled={isJobRunning}
-              style={{ width: "100%", padding: "8px", marginTop: "5px" }}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="branchName">Branch Name:</label>
-            <input
-              id="branchName"
-              name="branchName"
-              type="text"
-              placeholder="ai-changes"
-              defaultValue={defaultBranch}
-              required
-              disabled={isJobRunning}
-              style={{ width: "100%", padding: "8px", marginTop: "5px" }}
-            />
-          </div>
+        <div style={styles.modalField}>
+          <label style={styles.modalLabel}>Anthropic API Key</label>
+          <input
+            type="password"
+            placeholder="sk-ant-..."
+            value={local.anthropicApiKey}
+            onChange={(e) => setLocal({ ...local, anthropicApiKey: e.target.value })}
+            style={styles.modalInput}
+          />
         </div>
 
-        <div>
-          <label htmlFor="agent">Agent:</label>
+        <div style={styles.modalField}>
+          <label style={styles.modalLabel}>OpenAI API Key</label>
+          <input
+            type="password"
+            placeholder="sk-..."
+            value={local.openaiApiKey}
+            onChange={(e) => setLocal({ ...local, openaiApiKey: e.target.value })}
+            style={styles.modalInput}
+          />
+        </div>
+
+        <div style={styles.modalField}>
+          <label style={styles.modalLabel}>Default Agent</label>
           <select
-            id="agent"
-            name="agent"
-            value={selectedAgent}
-            onChange={(e) => setSelectedAgent(e.target.value)}
-            disabled={isJobRunning}
-            style={{ width: "100%", padding: "8px", marginTop: "5px" }}
+            value={local.defaultAgent}
+            onChange={(e) => setLocal({ ...local, defaultAgent: e.target.value })}
+            style={styles.modalInput}
           >
             <option value="claude">Claude</option>
             <option value="codex">Codex</option>
@@ -317,187 +490,506 @@ export default function Home() {
           </select>
         </div>
 
-        {(selectedAgent === "claude" || selectedAgent === "opencode") && (
-          <div>
-            <label htmlFor="anthropicApiKey">Anthropic API Key:</label>
-            <input
-              id="anthropicApiKey"
-              name="anthropicApiKey"
-              type="password"
-              placeholder="sk-ant-..."
-              defaultValue={storedAnthropicKey}
-              disabled={isJobRunning}
-              style={{ width: "100%", padding: "8px", marginTop: "5px" }}
-            />
-            {storedAnthropicKey && (
-              <small style={{ display: "block", marginTop: "5px", color: "#666" }}>
-                ✓ API key stored in browser
-              </small>
-            )}
-          </div>
-        )}
-
-        {selectedAgent === "codex" && (
-          <div>
-            <label htmlFor="openaiApiKey">OpenAI API Key:</label>
-            <input
-              id="openaiApiKey"
-              name="openaiApiKey"
-              type="password"
-              placeholder="sk-..."
-              defaultValue={storedOpenAIKey}
-              disabled={isJobRunning}
-              style={{ width: "100%", padding: "8px", marginTop: "5px" }}
-            />
-            {storedOpenAIKey && (
-              <small style={{ display: "block", marginTop: "5px", color: "#666" }}>
-                ✓ API key stored in browser
-              </small>
-            )}
-          </div>
-        )}
-
-        <div>
-          <label htmlFor="prTitle">PR Title:</label>
+        <div style={styles.modalField}>
+          <label style={styles.modalLabel}>Default Repository URL</label>
           <input
-            id="prTitle"
-            name="prTitle"
             type="text"
-            placeholder="AI: Add new feature"
-            defaultValue="AI: Add helpful code comments"
-            required
-            disabled={isJobRunning}
-            style={{ width: "100%", padding: "8px", marginTop: "5px" }}
+            placeholder="https://github.com/user/repo"
+            value={local.defaultRepo}
+            onChange={(e) => setLocal({ ...local, defaultRepo: e.target.value })}
+            style={styles.modalInput}
           />
         </div>
 
-        <div>
-          <label htmlFor="prDescription">PR Description (optional):</label>
-          <textarea
-            id="prDescription"
-            name="prDescription"
-            placeholder="Additional details..."
-            rows={3}
-            disabled={isJobRunning}
-            style={{ width: "100%", padding: "8px", marginTop: "5px" }}
+        <div style={styles.modalBtnRow}>
+          <button style={styles.modalBtnCancel} onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            style={styles.modalBtnSave}
+            onClick={() => {
+              onSave(local);
+              onClose();
+            }}
+          >
+            Save
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Main Dashboard ──────────────────────────────────────────────────────────
+export default function Dashboard() {
+  // Settings state
+  const [settings, setSettings] = useState({
+    githubToken: "",
+    anthropicApiKey: "",
+    openaiApiKey: "",
+    defaultAgent: "claude",
+    defaultRepo: "",
+  });
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  // Jobs state
+  const [jobs, setJobs] = useState<JobSummary[]>([]);
+  const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
+  const [selectedJobLogs, setSelectedJobLogs] = useState<string[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
+
+  // Quick add form refs
+  const [quickRepo, setQuickRepo] = useState("");
+  const [quickTitle, setQuickTitle] = useState("");
+  const logEndRef = useRef<HTMLDivElement>(null);
+
+  // Load settings from localStorage
+  useEffect(() => {
+    setSettings({
+      githubToken: localStorage.getItem("github_token") || "",
+      anthropicApiKey: localStorage.getItem("anthropic_api_key") || "",
+      openaiApiKey: localStorage.getItem("openai_api_key") || "",
+      defaultAgent: localStorage.getItem("default_agent") || "claude",
+      defaultRepo: localStorage.getItem("default_repo") || "",
+    });
+  }, []);
+
+  // Set initial quick repo from default
+  useEffect(() => {
+    if (settings.defaultRepo && !quickRepo) {
+      setQuickRepo(settings.defaultRepo);
+    }
+  }, [settings.defaultRepo]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Save settings
+  const handleSaveSettings = useCallback(
+    (s: typeof settings) => {
+      setSettings(s);
+      localStorage.setItem("github_token", s.githubToken);
+      localStorage.setItem("anthropic_api_key", s.anthropicApiKey);
+      localStorage.setItem("openai_api_key", s.openaiApiKey);
+      localStorage.setItem("default_agent", s.defaultAgent);
+      localStorage.setItem("default_repo", s.defaultRepo);
+    },
+    []
+  );
+
+  // Poll all jobs
+  const fetchJobs = useCallback(async () => {
+    try {
+      const res = await fetch("/api/jobs");
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.success) {
+        setJobs(data.jobs);
+      }
+    } catch {
+      // silent
+    }
+  }, []);
+
+  // Fetch logs for selected job
+  const fetchLogs = useCallback(async (jobId: string) => {
+    try {
+      const res = await fetch(`/api/jobs/${jobId}/logs`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.success) {
+        setSelectedJobLogs(data.logs);
+      }
+    } catch {
+      // silent
+    }
+  }, []);
+
+  // Auto-scroll logs
+  useEffect(() => {
+    logEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [selectedJobLogs]);
+
+  // Polling interval
+  useEffect(() => {
+    fetchJobs();
+    const interval = setInterval(() => {
+      fetchJobs();
+      if (selectedJobId) {
+        fetchLogs(selectedJobId);
+      }
+    }, 1500);
+    return () => clearInterval(interval);
+  }, [fetchJobs, fetchLogs, selectedJobId]);
+
+  // Fetch logs immediately on selection change
+  useEffect(() => {
+    if (selectedJobId) {
+      fetchLogs(selectedJobId);
+    } else {
+      setSelectedJobLogs([]);
+    }
+  }, [selectedJobId, fetchLogs]);
+
+  // Check if settings are configured
+  const hasRequiredSettings = settings.githubToken.length > 0;
+
+  // Submit a new task
+  async function handleQuickAdd(e: FormEvent) {
+    e.preventDefault();
+    if (!quickTitle.trim()) return;
+    setAddError(null);
+
+    if (!hasRequiredSettings) {
+      setSettingsOpen(true);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const branchName = randomBranchName();
+      const repoUrl = quickRepo.trim() || settings.defaultRepo;
+
+      if (!repoUrl) {
+        setAddError("Enter a repository URL or set a default in Settings");
+        setSubmitting(false);
+        return;
+      }
+
+      const payload = {
+        repositoryUrl: repoUrl,
+        githubToken: settings.githubToken,
+        baseBranch: "main",
+        branchName,
+        agent: settings.defaultAgent,
+        anthropicApiKey: settings.anthropicApiKey || undefined,
+        openaiApiKey: settings.openaiApiKey || undefined,
+        prConfig: {
+          title: quickTitle.trim(),
+        },
+      };
+
+      const res = await fetch("/api/jobs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || `Server error (${res.status})`);
+      }
+
+      const data = await res.json();
+      if (!data.success) {
+        throw new Error(data.error || "Failed to start task");
+      }
+
+      // Clear the title field, refresh job list
+      setQuickTitle("");
+      await fetchJobs();
+
+      // Auto-select the new job
+      if (data.jobId) {
+        setSelectedJobId(data.jobId);
+      }
+    } catch (err) {
+      setAddError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  // Helpers
+  const selectedJob = jobs.find((j) => j.id === selectedJobId) || null;
+
+  function statusBadge(status: string) {
+    switch (status) {
+      case "running":
+        return styles.badge("#1d4ed8", "#dbeafe");
+      case "completed":
+        return styles.badge("#166534", "#dcfce7");
+      case "failed":
+        return styles.badge("#991b1b", "#fee2e2");
+      default:
+        return styles.badge("#475569", "#f1f5f9");
+    }
+  }
+
+  function formatTime(iso?: string) {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  }
+
+  function extractOwnerRepo(url: string) {
+    const m = url.match(/github\.com\/([^/]+\/[^/.]+)/);
+    return m ? m[1] : url;
+  }
+
+  return (
+    <div style={styles.page}>
+      {/* Spinner keyframes */}
+      <style>{`
+        @keyframes spin { to { transform: rotate(360deg); } }
+        input:focus, textarea:focus, select:focus {
+          border-color: #3b82f6 !important;
+          box-shadow: 0 0 0 2px rgba(59,130,246,0.15);
+        }
+        tr:hover { background-color: #f8fafc; }
+        ::selection { background: #bfdbfe; }
+      `}</style>
+
+      {/* ─── Header ─────────────────────────────────────────────────── */}
+      <header style={styles.header}>
+        <div style={styles.logo}>Daytona Tasks</div>
+        <div style={styles.headerRight}>
+          {!hasRequiredSettings && (
+            <span style={{ fontSize: "12px", color: "#ef4444" }}>
+              Configure API keys to get started
+            </span>
+          )}
+          <button
+            style={styles.settingsBtn}
+            onClick={() => setSettingsOpen(true)}
+            title="Settings"
+          >
+            <GearIcon size={15} />
+            Settings
+          </button>
+        </div>
+      </header>
+
+      {/* ─── Quick Add Bar ──────────────────────────────────────────── */}
+      <form onSubmit={handleQuickAdd} style={styles.addBar}>
+        <div style={{ ...styles.fieldGroup, flex: "0 0 320px" }}>
+          <span style={styles.fieldLabel}>Repository</span>
+          <input
+            type="text"
+            placeholder={settings.defaultRepo || "https://github.com/user/repo"}
+            value={quickRepo}
+            onChange={(e) => setQuickRepo(e.target.value)}
+            style={{ ...styles.input, width: "100%" }}
           />
         </div>
-
+        <div style={{ ...styles.fieldGroup, flex: 1 }}>
+          <span style={styles.fieldLabel}>Task Title / PR Title</span>
+          <input
+            type="text"
+            placeholder="Add unit tests for auth module..."
+            value={quickTitle}
+            onChange={(e) => setQuickTitle(e.target.value)}
+            style={{ ...styles.input, width: "100%" }}
+            autoFocus
+          />
+        </div>
         <button
           type="submit"
-          disabled={loading || isJobRunning}
+          disabled={submitting || !quickTitle.trim()}
           style={{
-            padding: "10px 20px",
-            backgroundColor: "#0070f3",
-            color: "white",
-            border: "none",
-            borderRadius: "5px",
-            cursor:
-              loading || isJobRunning ? "not-allowed" : "pointer",
-            opacity: loading || isJobRunning ? 0.5 : 1,
+            ...styles.submitBtn,
+            ...(submitting || !quickTitle.trim() ? styles.submitBtnDisabled : {}),
           }}
         >
-          {loading ? "Starting..." : isJobRunning ? "Job Running..." : "Generate Changes"}
+          {submitting ? "Starting..." : "Run Task"}
         </button>
       </form>
+      {addError && (
+        <div style={{ padding: "6px 24px", backgroundColor: "#fef2f2" }}>
+          <span style={{ fontSize: "12px", color: "#dc2626" }}>{addError}</span>
+        </div>
+      )}
 
-      {/* Job Status */}
-      {jobStatus && (
-        <div
-          style={{
-            marginTop: "20px",
-            padding: "15px",
-            backgroundColor: "#f5f5f5",
-            borderRadius: "5px",
-            border: "1px solid #ddd",
-          }}
-        >
-          <div style={{ marginBottom: "10px" }}>
-            <strong>Job ID:</strong> {jobStatus.id}
-          </div>
-          <div style={{ marginBottom: "10px" }}>
-            <strong>Status:</strong> {jobStatus.status.toUpperCase()}
-          </div>
-
-          {/* Progress Bar */}
-          <div style={{ marginBottom: "10px" }}>
-            <strong>Progress:</strong> {jobStatus.progress}%
-            <div
-              style={{
-                width: "100%",
-                height: "20px",
-                backgroundColor: "#ddd",
-                borderRadius: "3px",
-                marginTop: "5px",
-                overflow: "hidden",
-              }}
-            >
-              <div
-                style={{
-                  height: "100%",
-                  backgroundColor: "#0070f3",
-                  width: `${jobStatus.progress}%`,
-                  transition: "width 0.3s ease",
-                }}
-              />
+      {/* ─── Main Area: Table + Side Panel ──────────────────────────── */}
+      <div style={styles.mainContent}>
+        {/* Table */}
+        <div style={styles.tableArea}>
+          {jobs.length === 0 ? (
+            <div style={styles.emptyState}>
+              <div style={{ fontSize: "32px", marginBottom: "12px", opacity: 0.4 }}>
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="1.5">
+                  <rect x="3" y="3" width="18" height="18" rx="2" />
+                  <path d="M3 9h18M9 21V9" />
+                </svg>
+              </div>
+              <div style={{ fontSize: "14px", fontWeight: 500, marginBottom: "4px" }}>
+                No tasks yet
+              </div>
+              <div style={{ fontSize: "13px" }}>
+                Enter a repo URL and task title above to start your first task
+              </div>
             </div>
-          </div>
-
-          {/* Result */}
-          {jobStatus.result && (
-            <div style={{ marginTop: "15px", marginBottom: "10px" }}>
-              {jobStatus.result.success ? (
-                <div
-                  style={{
-                    padding: "10px",
-                    backgroundColor: "#d4edda",
-                    color: "#155724",
-                    borderRadius: "5px",
-                  }}
-                >
-                  ✅ <strong>Success!</strong> PR created:{" "}
-                  <a href={jobStatus.result.prUrl} target="_blank" rel="noopener noreferrer">
-                    {jobStatus.result.prUrl}
-                  </a>
-                </div>
-              ) : (
-                <div
-                  style={{
-                    padding: "10px",
-                    backgroundColor: "#f8d7da",
-                    color: "#721c24",
-                    borderRadius: "5px",
-                  }}
-                >
-                  ❌ <strong>Failed:</strong> {jobStatus.result.error}
-                </div>
-              )}
-            </div>
+          ) : (
+            <table style={styles.table}>
+              <thead>
+                <tr>
+                  <th style={{ ...styles.th, width: "36px" }}></th>
+                  <th style={styles.th}>Title</th>
+                  <th style={styles.th}>Repository</th>
+                  <th style={styles.th}>Branch</th>
+                  <th style={styles.th}>Agent</th>
+                  <th style={styles.th}>Progress</th>
+                  <th style={styles.th}>Started</th>
+                  <th style={{ ...styles.th, width: "80px" }}>Result</th>
+                </tr>
+              </thead>
+              <tbody>
+                {jobs.map((job) => (
+                  <tr
+                    key={job.id}
+                    style={{
+                      ...styles.tr,
+                      ...(selectedJobId === job.id ? styles.trSelected : {}),
+                    }}
+                    onClick={() =>
+                      setSelectedJobId(selectedJobId === job.id ? null : job.id)
+                    }
+                  >
+                    <td style={{ ...styles.td, textAlign: "center", width: "36px" }}>
+                      <StatusIcon status={job.status} />
+                    </td>
+                    <td style={{ ...styles.td, fontWeight: 500, maxWidth: "280px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {job.title}
+                    </td>
+                    <td style={styles.td}>
+                      <span style={styles.repoText}>{extractOwnerRepo(job.repositoryUrl)}</span>
+                    </td>
+                    <td style={styles.td}>
+                      <span style={styles.branchText}>{job.branchName}</span>
+                    </td>
+                    <td style={styles.td}>
+                      <span style={statusBadge(job.status)}>{job.agent}</span>
+                    </td>
+                    <td style={styles.td}>
+                      {job.status === "running" ? (
+                        <span style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+                          <span style={{ fontSize: "12px", color: "#64748b", width: "28px" }}>
+                            {job.progress}%
+                          </span>
+                          <span style={styles.progressBar}>
+                            <span style={styles.progressFill(job.progress)} />
+                          </span>
+                        </span>
+                      ) : job.status === "completed" ? (
+                        <span style={{ fontSize: "12px", color: "#16a34a" }}>Done</span>
+                      ) : job.status === "failed" ? (
+                        <span style={{ fontSize: "12px", color: "#dc2626" }}>Failed</span>
+                      ) : (
+                        <span style={{ fontSize: "12px", color: "#94a3b8" }}>Queued</span>
+                      )}
+                    </td>
+                    <td style={{ ...styles.td, fontSize: "12px", color: "#64748b" }}>
+                      {formatTime(job.startedAt || job.createdAt)}
+                    </td>
+                    <td style={{ ...styles.td, width: "80px" }}>
+                      {job.result?.prUrl ? (
+                        <a
+                          href={job.result.prUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          style={styles.prLink}
+                        >
+                          View PR
+                        </a>
+                      ) : job.result?.error ? (
+                        <span
+                          title={job.result.error}
+                          style={{ fontSize: "12px", color: "#dc2626", cursor: "help" }}
+                        >
+                          Error
+                        </span>
+                      ) : (
+                        <span style={{ color: "#cbd5e1" }}>—</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           )}
         </div>
-      )}
 
-      {/* Logs */}
-      {logs.length > 0 && (
-        <div
-          style={{
-            marginTop: "20px",
-            padding: "15px",
-            backgroundColor: "#1e1e1e",
-            color: "#d4d4d4",
-            borderRadius: "5px",
-            fontFamily: "monospace",
-            fontSize: "12px",
-            maxHeight: "400px",
-            overflowY: "auto",
-          }}
-        >
-          <div style={{ marginBottom: "10px", fontWeight: "bold" }}>Logs:</div>
-          {logs.map((log, i) => (
-            <div key={i}>{log}</div>
-          ))}
-        </div>
-      )}
-    </main>
+        {/* ─── Side Panel (Logs) ──────────────────────────────────── */}
+        {selectedJob && (
+          <div style={styles.sidePanel}>
+            <div style={styles.sidePanelHeader}>
+              <div>
+                <div style={styles.sidePanelTitle}>{selectedJob.title}</div>
+                <div style={{ fontSize: "11px", color: "#94a3b8", marginTop: "2px" }}>
+                  {extractOwnerRepo(selectedJob.repositoryUrl)} / {selectedJob.branchName}
+                </div>
+              </div>
+              <button
+                style={styles.closeBtn}
+                onClick={() => setSelectedJobId(null)}
+                title="Close"
+              >
+                ×
+              </button>
+            </div>
+
+            {/* Status bar */}
+            <div
+              style={{
+                padding: "10px 16px",
+                borderBottom: "1px solid #e2e8f0",
+                display: "flex",
+                alignItems: "center",
+                gap: "12px",
+                fontSize: "12px",
+              }}
+            >
+              <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                <StatusIcon status={selectedJob.status} />
+                <span style={{ fontWeight: 600, textTransform: "capitalize" }}>
+                  {selectedJob.status}
+                </span>
+              </span>
+              {selectedJob.status === "running" && (
+                <span style={{ color: "#64748b" }}>{selectedJob.progress}%</span>
+              )}
+              {selectedJob.result?.prUrl && (
+                <a
+                  href={selectedJob.result.prUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ ...styles.prLink, marginTop: 0 }}
+                >
+                  View PR
+                </a>
+              )}
+              {selectedJob.result?.error && (
+                <span style={{ color: "#dc2626", flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {selectedJob.result.error}
+                </span>
+              )}
+            </div>
+
+            {/* Logs */}
+            <div style={styles.logContainer}>
+              {selectedJobLogs.length === 0 ? (
+                <div style={{ color: "#475569", fontStyle: "italic" }}>
+                  {selectedJob.status === "pending" ? "Waiting to start..." : "No logs yet..."}
+                </div>
+              ) : (
+                selectedJobLogs.map((line, i) => (
+                  <div key={i} style={{ wordBreak: "break-all" }}>
+                    {line}
+                  </div>
+                ))
+              )}
+              <div ref={logEndRef} />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* ─── Settings Modal ─────────────────────────────────────────── */}
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        settings={settings}
+        onSave={handleSaveSettings}
+      />
+    </div>
   );
 }

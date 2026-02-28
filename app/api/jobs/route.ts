@@ -1,7 +1,40 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AIChangeRequestSchema } from "@/lib/types";
-import { createJob } from "@/lib/job-queue";
+import { createJob, getAllJobs } from "@/lib/job-queue";
 import { runAIChangeJob } from "@/lib/worker";
+
+/**
+ * GET /api/jobs
+ * List all jobs (most recent first)
+ */
+export async function GET() {
+  try {
+    const jobs = getAllJobs()
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .map((job) => ({
+        id: job.id,
+        status: job.status,
+        progress: job.progress,
+        createdAt: job.createdAt,
+        startedAt: job.startedAt,
+        completedAt: job.completedAt,
+        result: job.result,
+        repositoryUrl: job.payload.repositoryUrl,
+        branchName: job.payload.branchName,
+        baseBranch: job.payload.baseBranch,
+        agent: job.payload.agent,
+        title: job.payload.prConfig.title,
+      }));
+
+    return NextResponse.json({ success: true, jobs }, { status: 200 });
+  } catch (error) {
+    console.error("Error listing jobs:", error);
+    return NextResponse.json(
+      { success: false, error: "Failed to list jobs" },
+      { status: 500 }
+    );
+  }
+}
 
 /**
  * POST /api/jobs
@@ -13,11 +46,18 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const validated = AIChangeRequestSchema.parse(body);
 
+    // Derive prompt: if both prompt and title, concat; if no prompt, use title
+    const title = validated.prConfig.title;
+    let effectivePrompt = title;
+    if (validated.prompt && validated.prompt.trim()) {
+      effectivePrompt = `${title}\n\n${validated.prompt}`;
+    }
+
     // Create job with validated payload
     const job = createJob({
       repositoryUrl: validated.repositoryUrl,
       githubToken: validated.githubToken,
-      prompt: validated.prompt,
+      prompt: effectivePrompt,
       baseBranch: validated.baseBranch,
       branchName: validated.branchName,
       agent: validated.agent,
