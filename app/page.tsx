@@ -41,6 +41,7 @@ export default function Home() {
   const [storedToken, setStoredToken] = useState<string>("");
   const [storedAnthropicKey, setStoredAnthropicKey] = useState<string>("");
   const [storedOpenAIKey, setStoredOpenAIKey] = useState<string>("");
+  const [selectedAgent, setSelectedAgent] = useState<string>("opencode");
   const [jobStatus, setJobStatus] = useState<JobStatus | null>(null);
   const [logs, setLogs] = useState<string[]>([]);
   const [pollInterval, setPollInterval] = useState<NodeJS.Timeout | null>(null);
@@ -143,8 +144,8 @@ export default function Home() {
 
     const formData = new FormData(e.currentTarget);
     const token = formData.get("githubToken") as string;
-    const anthropicKey = formData.get("anthropicApiKey") as string;
-    const openaiKey = formData.get("openaiApiKey") as string;
+    const anthropicKey = (formData.get("anthropicApiKey") as string) || "";
+    const openaiKey = (formData.get("openaiApiKey") as string) || "";
 
     if (token) {
       localStorage.setItem("github_token", token);
@@ -259,42 +260,6 @@ export default function Home() {
         </div>
 
         <div>
-          <label htmlFor="anthropicApiKey">Anthropic API Key (for Claude/OpenCode):</label>
-          <input
-            id="anthropicApiKey"
-            name="anthropicApiKey"
-            type="password"
-            placeholder="sk-ant-..."
-            defaultValue={storedAnthropicKey}
-            disabled={isJobRunning}
-            style={{ width: "100%", padding: "8px", marginTop: "5px" }}
-          />
-          {storedAnthropicKey && (
-            <small style={{ display: "block", marginTop: "5px", color: "#666" }}>
-              ✓ API key stored in browser
-            </small>
-          )}
-        </div>
-
-        <div>
-          <label htmlFor="openaiApiKey">OpenAI API Key (for Codex):</label>
-          <input
-            id="openaiApiKey"
-            name="openaiApiKey"
-            type="password"
-            placeholder="sk-..."
-            defaultValue={storedOpenAIKey}
-            disabled={isJobRunning}
-            style={{ width: "100%", padding: "8px", marginTop: "5px" }}
-          />
-          {storedOpenAIKey && (
-            <small style={{ display: "block", marginTop: "5px", color: "#666" }}>
-              ✓ API key stored in browser
-            </small>
-          )}
-        </div>
-
-        <div>
           <label htmlFor="prompt">Prompt:</label>
           <textarea
             id="prompt"
@@ -341,7 +306,8 @@ export default function Home() {
           <select
             id="agent"
             name="agent"
-            defaultValue="opencode"
+            value={selectedAgent}
+            onChange={(e) => setSelectedAgent(e.target.value)}
             disabled={isJobRunning}
             style={{ width: "100%", padding: "8px", marginTop: "5px" }}
           >
@@ -350,6 +316,46 @@ export default function Home() {
             <option value="opencode">OpenCode</option>
           </select>
         </div>
+
+        {(selectedAgent === "claude" || selectedAgent === "opencode") && (
+          <div>
+            <label htmlFor="anthropicApiKey">Anthropic API Key:</label>
+            <input
+              id="anthropicApiKey"
+              name="anthropicApiKey"
+              type="password"
+              placeholder="sk-ant-..."
+              defaultValue={storedAnthropicKey}
+              disabled={isJobRunning}
+              style={{ width: "100%", padding: "8px", marginTop: "5px" }}
+            />
+            {storedAnthropicKey && (
+              <small style={{ display: "block", marginTop: "5px", color: "#666" }}>
+                ✓ API key stored in browser
+              </small>
+            )}
+          </div>
+        )}
+
+        {selectedAgent === "codex" && (
+          <div>
+            <label htmlFor="openaiApiKey">OpenAI API Key:</label>
+            <input
+              id="openaiApiKey"
+              name="openaiApiKey"
+              type="password"
+              placeholder="sk-..."
+              defaultValue={storedOpenAIKey}
+              disabled={isJobRunning}
+              style={{ width: "100%", padding: "8px", marginTop: "5px" }}
+            />
+            {storedOpenAIKey && (
+              <small style={{ display: "block", marginTop: "5px", color: "#666" }}>
+                ✓ API key stored in browser
+              </small>
+            )}
+          </div>
+        )}
 
         <div>
           <label htmlFor="prTitle">PR Title:</label>
