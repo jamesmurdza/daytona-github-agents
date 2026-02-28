@@ -482,7 +482,7 @@ export default function Dashboard() {
   // Quick add form
   const [quickRepo, setQuickRepo] = useState("");
   const [quickTitle, setQuickTitle] = useState("");
-  const [selectedAgents, setSelectedAgents] = useState<Set<AgentId>>(new Set(["claude"]));
+  const [selectedAgents, setSelectedAgents] = useState<Set<AgentId>>(new Set());
 
   const logEndRef = useRef<HTMLDivElement>(null);
 
@@ -495,6 +495,18 @@ export default function Dashboard() {
       defaultRepo: localStorage.getItem("default_repo") || "",
     });
   }, []);
+
+  // Auto-select an agent when settings load and none selected
+  useEffect(() => {
+    if (selectedAgents.size > 0) return; // already have selection
+    const keys = settings;
+    // Priority: Claude > Codex > OpenCode (if any key available)
+    if (keys.anthropicApiKey) {
+      setSelectedAgents(new Set(["claude"]));
+    } else if (keys.openaiApiKey) {
+      setSelectedAgents(new Set(["codex"]));
+    }
+  }, [settings.anthropicApiKey, settings.openaiApiKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (settings.defaultRepo && !quickRepo) setQuickRepo(settings.defaultRepo);
