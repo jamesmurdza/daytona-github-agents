@@ -230,17 +230,93 @@ const s = {
   }),
 } as const;
 
-// ─── Agent pill styles ───────────────────────────────────────────────────────
-const pillBase: React.CSSProperties = {
-  padding: "4px 10px", borderRadius: "14px", fontSize: "12px", fontWeight: 600,
-  cursor: "pointer", border: "1.5px solid #e2e8f0", backgroundColor: "#fff",
-  color: "#475569", transition: "all 0.15s", userSelect: "none",
-  display: "inline-block", lineHeight: "1.4",
-};
-const pillActive: React.CSSProperties = {
-  ...pillBase,
-  backgroundColor: "#3b82f6", color: "#fff", borderColor: "#3b82f6",
-};
+
+
+// ─── Agent Multi-Select Dropdown ─────────────────────────────────────────────
+function AgentDropdown({
+  selected,
+  onToggle,
+}: {
+  selected: Set<AgentId>;
+  onToggle: (id: AgentId) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  // Close on outside click
+  useEffect(() => {
+    if (!open) return;
+    function handleClick(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
+  }, [open]);
+
+  const label =
+    selected.size === AGENTS.length
+      ? "All agents"
+      : AGENTS.filter((a) => selected.has(a.id)).map((a) => a.label).join(", ");
+
+  return (
+    <div ref={ref} style={{ position: "relative" }}>
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        style={{
+          ...s.input,
+          width: "160px",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "6px",
+          cursor: "pointer",
+          padding: "7px 10px",
+          height: "36px",
+        }}
+      >
+        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "13px" }}>
+          {label}
+        </span>
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" style={{ flexShrink: 0, transform: open ? "rotate(180deg)" : "none", transition: "transform 0.15s" }}>
+          <path d="M3 4.5L6 7.5L9 4.5" stroke="#64748b" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      {open && (
+        <div style={{
+          position: "absolute", top: "calc(100% + 4px)", left: 0, width: "180px",
+          backgroundColor: "#fff", border: "1px solid #e2e8f0", borderRadius: "8px",
+          boxShadow: "0 4px 16px rgba(0,0,0,0.1)", zIndex: 50, overflow: "hidden",
+        }}>
+          {AGENTS.map((agent) => {
+            const checked = selected.has(agent.id);
+            return (
+              <label
+                key={agent.id}
+                style={{
+                  display: "flex", alignItems: "center", gap: "8px",
+                  padding: "8px 12px", cursor: "pointer", fontSize: "13px",
+                  backgroundColor: checked ? "#f0f7ff" : "transparent",
+                  transition: "background-color 0.1s",
+                }}
+                onMouseEnter={(e) => { if (!checked) (e.currentTarget.style.backgroundColor = "#f8fafc"); }}
+                onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = checked ? "#f0f7ff" : "transparent"; }}
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() => onToggle(agent.id)}
+                  style={{ accentColor: "#3b82f6", cursor: "pointer" }}
+                />
+                {agent.label}
+              </label>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 // ─── Settings Modal ──────────────────────────────────────────────────────────
 function SettingsModal({
@@ -672,19 +748,9 @@ export default function Dashboard() {
             autoFocus
           />
         </div>
-        <div style={{ ...s.fieldGroup, flexShrink: 0 }}>
+        <div style={{ ...s.fieldGroup, flexShrink: 0, position: "relative" }}>
           <span style={s.fieldLabel}>Agents</span>
-          <div style={{ display: "flex", gap: "6px" }}>
-            {AGENTS.map((agent) => (
-              <span
-                key={agent.id}
-                onClick={() => toggleAgent(agent.id)}
-                style={selectedAgents.has(agent.id) ? pillActive : pillBase}
-              >
-                {agent.label}
-              </span>
-            ))}
-          </div>
+          <AgentDropdown selected={selectedAgents} onToggle={toggleAgent} />
         </div>
         <button
           type="submit"
