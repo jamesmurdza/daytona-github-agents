@@ -775,7 +775,7 @@ export default function Dashboard() {
 
       {/* ─── Header ─────────────────────────────────────────────────── */}
       <header style={styles.header}>
-        <div style={styles.logo}>Daytona Tasks</div>
+        <div style={styles.logo}>AI Coding Agent Dashboard</div>
         <div style={styles.headerRight}>
           {!hasRequiredSettings && (
             <span style={{ fontSize: "12px", color: "#ef4444" }}>

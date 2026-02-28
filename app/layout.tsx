@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Daytona Tasks",
+  title: "AI Coding Agent Dashboard",
   description: "AI-powered code changes dashboard",
 };
 
