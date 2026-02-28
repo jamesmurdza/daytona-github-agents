@@ -8,6 +8,9 @@ import {
 import { createSandbox, getAgentCommand } from "./daytona";
 import { parseRepositoryUrl, createPullRequest, getGitHubUser, checkBranchExists } from "./github";
 
+const PROMPT_FILE = "/tmp/prompt.txt";
+const AGENT_SESSION = "agent-session";
+
 /**
  * Run job to create AI-powered code changes
  */
@@ -74,20 +77,54 @@ export async function runAIChangeJob(jobId: string): Promise<void> {
     addLog(jobId, "Branch created successfully");
     updateProgress(jobId, 40);
 
-    // Step 4: Run agent CLI
+    // Step 4: Write prompt to file and run agent via session
     addLog(jobId, `Running ${payload.agent} agent...`);
-    const agentCommand = getAgentCommand(payload.agent);
 
-    const agentResult = await sandbox.process.executeCommand(
-      agentCommand,
-      repoPath,
-      { PROMPT: payload.prompt }
+    // Write prompt to a file in the sandbox
+    await sandbox.fs.uploadFile(
+      Buffer.from(payload.prompt),
+      PROMPT_FILE
     );
 
-    addLog(jobId, "Agent execution completed");
-    if (agentResult && agentResult.result) {
-      addLog(jobId, `Agent output:\n${agentResult.result}`);
+    const agentCommand = getAgentCommand(payload.agent, PROMPT_FILE);
+
+    // Create a session for the agent
+    await sandbox.process.createSession(AGENT_SESSION);
+
+    // Execute agent command asynchronously
+    const command = await sandbox.process.executeSessionCommand(
+      AGENT_SESSION,
+      { command: `cd ${repoPath} && ${agentCommand}`, runAsync: true }
+    );
+
+    // Stream logs in real-time
+    addLog(jobId, "Streaming agent output...");
+    await sandbox.process.getSessionCommandLogs(
+      AGENT_SESSION,
+      command.cmdId,
+      (stdout: string) => {
+        addLog(jobId, `[agent] ${stdout}`);
+      },
+      (stderr: string) => {
+        addLog(jobId, `[agent:err] ${stderr}`);
+      }
+    );
+
+    // Check if agent exited successfully
+    const cmd = await sandbox.process.getSessionCommand(AGENT_SESSION, command.cmdId);
+    if (cmd.exitCode !== 0) {
+      // Get full logs for error context
+      const logs = await sandbox.process.getSessionCommandLogs(AGENT_SESSION, command.cmdId);
+      addLog(jobId, `Agent exited with code ${cmd.exitCode}`);
+      if (logs.stderr) {
+        addLog(jobId, `Agent stderr: ${logs.stderr}`);
+      }
     }
+
+    // Clean up session
+    await sandbox.process.deleteSession(AGENT_SESSION);
+
+    addLog(jobId, "Agent execution completed");
     updateProgress(jobId, 60);
 
     // Step 5: Stage changes

@@ -30,14 +30,18 @@ export async function createSandbox() {
 /**
  * Get agent command for the given agent type
  */
-export function getAgentCommand(agent: "claude" | "codex" | "opencode"): string {
+/**
+ * Get agent command that reads the prompt from a file
+ */
+export function getAgentCommand(agent: "claude" | "codex" | "opencode", promptFile: string): string {
+  const readPrompt = `$(cat ${promptFile})`;
   switch (agent) {
     case "claude":
-      return `claude --dangerously-skip-permissions -p "$PROMPT"`;
+      return `claude --dangerously-skip-permissions -p "${readPrompt}"`;
     case "codex":
-      return `codex "$PROMPT"`;
+      return `codex "${readPrompt}"`;
     case "opencode":
-      return `opencode run "$PROMPT"`;
+      return `opencode run "${readPrompt}"`;
     default:
       throw new Error(`Unknown agent: ${agent}`);
   }
