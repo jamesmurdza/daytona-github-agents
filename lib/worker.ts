@@ -133,6 +133,8 @@ export async function runAIChangeJob(jobId: string): Promise<void> {
 
     // Step 7: Push branch (SDK signature: path, username?, password?)
     addLog(jobId, "Pushing branch to remote...");
+    console.log(`DEBUG: push username=${gitUser.username}`);
+    addLog(jobId, `DEBUG: push username=${gitUser.username}`);
     await sandbox.git.push(
       repoPath,
       gitUser.username,
