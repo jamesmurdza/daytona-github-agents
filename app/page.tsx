@@ -151,6 +151,8 @@ const styles = {
     backgroundColor: "#fff",
     alignItems: "flex-end",
     flexShrink: 0,
+    flexWrap: "wrap" as const,
+    minWidth: 0,
   },
   fieldGroup: {
     display: "flex",
@@ -793,24 +795,24 @@ export default function Dashboard() {
 
       {/* ─── Quick Add Bar ──────────────────────────────────────────── */}
       <form onSubmit={handleQuickAdd} style={styles.addBar}>
-        <div style={{ ...styles.fieldGroup, flex: "0 0 320px" }}>
+        <div style={{ ...styles.fieldGroup, flex: "1 1 240px", minWidth: 0 }}>
           <span style={styles.fieldLabel}>Repository</span>
           <input
             type="text"
             placeholder={settings.defaultRepo || "https://github.com/user/repo"}
             value={quickRepo}
             onChange={(e) => setQuickRepo(e.target.value)}
-            style={{ ...styles.input, width: "100%" }}
+            style={{ ...styles.input, width: "100%", boxSizing: "border-box" as const }}
           />
         </div>
-        <div style={{ ...styles.fieldGroup, flex: 1 }}>
+        <div style={{ ...styles.fieldGroup, flex: "2 1 280px", minWidth: 0 }}>
           <span style={styles.fieldLabel}>Task Title / PR Title</span>
           <input
             type="text"
             placeholder="Add unit tests for auth module..."
             value={quickTitle}
             onChange={(e) => setQuickTitle(e.target.value)}
-            style={{ ...styles.input, width: "100%" }}
+            style={{ ...styles.input, width: "100%", boxSizing: "border-box" as const }}
             autoFocus
           />
         </div>
