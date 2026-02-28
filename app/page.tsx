@@ -41,7 +41,7 @@ export default function Home() {
   const [storedToken, setStoredToken] = useState<string>("");
   const [storedAnthropicKey, setStoredAnthropicKey] = useState<string>("");
   const [storedOpenAIKey, setStoredOpenAIKey] = useState<string>("");
-  const [selectedAgent, setSelectedAgent] = useState<string>("opencode");
+  const [selectedAgent, setSelectedAgent] = useState<string>("claude");
   const [jobStatus, setJobStatus] = useState<JobStatus | null>(null);
   const [logs, setLogs] = useState<string[]>([]);
   const [pollInterval, setPollInterval] = useState<NodeJS.Timeout | null>(null);
@@ -163,7 +163,7 @@ export default function Home() {
       prompt: formData.get("prompt"),
       baseBranch: formData.get("baseBranch") || "main",
       branchName: formData.get("branchName"),
-      agent: formData.get("agent") || "opencode",
+      agent: formData.get("agent") || "claude",
       anthropicApiKey: anthropicKey,
       openaiApiKey: openaiKey,
       prConfig: {
