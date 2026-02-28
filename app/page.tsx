@@ -583,7 +583,6 @@ export default function Dashboard() {
           // Open settings focused on the first missing key
           const missingKey = agentDef.requiredKeys.find((k) => !settings[k])!;
           openSettingsFor(missingKey);
-          setAddError(`${agentDef.label} requires an API key — please add it in Settings`);
           return prev; // don't toggle yet
         }
         next.add(id);
@@ -617,7 +616,6 @@ export default function Dashboard() {
       if (!hasKey) {
         const missingKey = agentDef.requiredKeys.find((k) => !settings[k])!;
         openSettingsFor(missingKey);
-        setAddError(`Missing API key for ${agentDef.label} — please add it in Settings`);
         return;
       }
     }
