@@ -8,7 +8,7 @@ import {
 import { createSandbox, getAgentCommand } from "./daytona";
 import { parseRepositoryUrl, createPullRequest, getGitHubUser, checkBranchExists } from "./github";
 
-const AGENT_SESSION = "agent-session";
+
 
 /**
  * Run job to create AI-powered code changes
@@ -88,40 +88,28 @@ export async function runAIChangeJob(jobId: string): Promise<void> {
 
     addLog(jobId, `Agent command: ${agentCommand}`);
 
-    // Create a session for the agent
-    await sandbox.process.createSession(AGENT_SESSION);
-
-    // Execute agent command asynchronously
-    const command = await sandbox.process.executeSessionCommand(
-      AGENT_SESSION,
-      { command: `cd ${repoPath} && ${agentCommand}`, runAsync: true }
-    );
-
-    // Stream logs in real-time
+    // Execute agent command (blocks until complete, timeout 0 = no timeout)
     addLog(jobId, "Streaming agent output...");
-    await sandbox.process.getSessionCommandLogs(
-      AGENT_SESSION,
-      command.cmdId,
-      (stdout: string) => {
-        addLog(jobId, `[agent] ${stdout}`);
-      },
-      (stderr: string) => {
-        addLog(jobId, `[agent:err] ${stderr}`);
-      }
+    const result = await sandbox.process.executeCommand(
+      `${agentCommand}`,
+      repoPath,
+      undefined,
+      0
     );
 
-    // Check if agent exited successfully
-    const cmd = await sandbox.process.getSessionCommand(AGENT_SESSION, command.cmdId);
-    if (cmd.exitCode !== 0) {
-      const logs = await sandbox.process.getSessionCommandLogs(AGENT_SESSION, command.cmdId);
-      addLog(jobId, `Agent exited with code ${cmd.exitCode}`);
-      if (logs.stderr) {
-        addLog(jobId, `Agent stderr: ${logs.stderr}`);
+    if (result.artifacts?.stdout) {
+      for (const line of result.artifacts.stdout.split("\n")) {
+        if (line.trim()) addLog(jobId, `[agent] ${line}`);
       }
     }
-
-    // Clean up session
-    await sandbox.process.deleteSession(AGENT_SESSION);
+    if (result.artifacts?.stderr) {
+      for (const line of result.artifacts.stderr.split("\n")) {
+        if (line.trim()) addLog(jobId, `[agent:err] ${line}`);
+      }
+    }
+    if (result.exitCode !== 0) {
+      addLog(jobId, `Agent exited with code ${result.exitCode}`);
+    }
 
     addLog(jobId, "Agent execution completed");
     updateProgress(jobId, 60);
