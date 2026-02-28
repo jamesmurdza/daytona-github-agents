@@ -88,29 +88,40 @@ export async function runAIChangeJob(jobId: string): Promise<void> {
 
     addLog(jobId, `Agent command: ${agentCommand}`);
 
-    // Run agent via PTY (needed for interactive CLI tools like claude/codex/opencode)
-    const ptyHandle = await sandbox.process.createPty({
-      id: AGENT_SESSION,
-      onData: (data: Uint8Array) => {
-        const text = new TextDecoder().decode(data);
-        if (text.trim()) {
-          addLog(jobId, `[agent] ${text}`);
-        }
-      },
-    });
+    // Create a session for the agent
+    await sandbox.process.createSession(AGENT_SESSION);
 
-    await ptyHandle.waitForConnection();
+    // Execute agent command asynchronously
+    const command = await sandbox.process.executeSessionCommand(
+      AGENT_SESSION,
+      { command: `cd ${repoPath} && ${agentCommand}`, runAsync: true }
+    );
 
-    // Small delay to let the shell fully initialize
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-
-    // Send the command, then exit the shell when done
-    ptyHandle.sendInput(`cd ${repoPath} && ${agentCommand}; exit\n`);
-
-    // Wait for the agent to finish
+    // Stream logs in real-time
     addLog(jobId, "Streaming agent output...");
-    await ptyHandle.wait();
-    await ptyHandle.disconnect();
+    await sandbox.process.getSessionCommandLogs(
+      AGENT_SESSION,
+      command.cmdId,
+      (stdout: string) => {
+        addLog(jobId, `[agent] ${stdout}`);
+      },
+      (stderr: string) => {
+        addLog(jobId, `[agent:err] ${stderr}`);
+      }
+    );
+
+    // Check if agent exited successfully
+    const cmd = await sandbox.process.getSessionCommand(AGENT_SESSION, command.cmdId);
+    if (cmd.exitCode !== 0) {
+      const logs = await sandbox.process.getSessionCommandLogs(AGENT_SESSION, command.cmdId);
+      addLog(jobId, `Agent exited with code ${cmd.exitCode}`);
+      if (logs.stderr) {
+        addLog(jobId, `Agent stderr: ${logs.stderr}`);
+      }
+    }
+
+    // Clean up session
+    await sandbox.process.deleteSession(AGENT_SESSION);
 
     addLog(jobId, "Agent execution completed");
     updateProgress(jobId, 60);
