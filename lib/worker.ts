@@ -94,41 +94,26 @@ export async function runAIChangeJob(jobId: string): Promise<void> {
 
     addLog(jobId, `Agent command: ${agentCommand}`);
 
-    // Create a session for the agent
-    await sandbox.process.createSession(AGENT_SESSION);
-
-    // Execute agent command asynchronously
-    const command = await sandbox.process.executeSessionCommand(
-      AGENT_SESSION,
-      { command: `cd ${repoPath} && ${agentCommand}`, runAsync: true }
-    );
-
-    // Stream logs in real-time
-    addLog(jobId, "Streaming agent output...");
-    await sandbox.process.getSessionCommandLogs(
-      AGENT_SESSION,
-      command.cmdId,
-      (stdout: string) => {
-        addLog(jobId, `[agent] ${stdout}`);
+    // Run agent via PTY (needed for interactive CLI tools like claude/codex/opencode)
+    const ptyHandle = await sandbox.process.createPty({
+      id: AGENT_SESSION,
+      onData: (data: Uint8Array) => {
+        const text = new TextDecoder().decode(data);
+        if (text.trim()) {
+          addLog(jobId, `[agent] ${text}`);
+        }
       },
-      (stderr: string) => {
-        addLog(jobId, `[agent:err] ${stderr}`);
-      }
-    );
+    });
 
-    // Check if agent exited successfully
-    const cmd = await sandbox.process.getSessionCommand(AGENT_SESSION, command.cmdId);
-    if (cmd.exitCode !== 0) {
-      // Get full logs for error context
-      const logs = await sandbox.process.getSessionCommandLogs(AGENT_SESSION, command.cmdId);
-      addLog(jobId, `Agent exited with code ${cmd.exitCode}`);
-      if (logs.stderr) {
-        addLog(jobId, `Agent stderr: ${logs.stderr}`);
-      }
-    }
+    await ptyHandle.waitForConnection();
 
-    // Clean up session
-    await sandbox.process.deleteSession(AGENT_SESSION);
+    // Send the command
+    ptyHandle.sendInput(`cd ${repoPath} && ${agentCommand}\n`);
+
+    // Wait for the agent to finish
+    addLog(jobId, "Streaming agent output...");
+    await ptyHandle.wait();
+    await ptyHandle.disconnect();
 
     addLog(jobId, "Agent execution completed");
     updateProgress(jobId, 60);
