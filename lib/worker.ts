@@ -93,6 +93,8 @@ export async function runAIChangeJob(jobId: string): Promise<void> {
       payload.openaiApiKey
     );
 
+    addLog(jobId, `Agent command: ${agentCommand}`);
+
     // Create a session for the agent
     await sandbox.process.createSession(AGENT_SESSION);
 
