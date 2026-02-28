@@ -1,6 +1,16 @@
 "use client";
 
-import { FormEvent, useState, useEffect } from "react";
+import { FormEvent, useState, useEffect, useMemo } from "react";
+
+const adjectives = ["swift", "bright", "calm", "bold", "cool", "keen", "warm", "wild", "fair", "glad"];
+const nouns = ["river", "cloud", "leaf", "stone", "wave", "flame", "frost", "bloom", "drift", "spark"];
+
+function randomBranchName(): string {
+  const adj = adjectives[Math.floor(Math.random() * adjectives.length)];
+  const noun = nouns[Math.floor(Math.random() * nouns.length)];
+  const num = Math.floor(Math.random() * 100);
+  return `ai-${adj}-${noun}-${num}`;
+}
 
 interface JobStatus {
   id: string;
@@ -31,6 +41,8 @@ export default function Home() {
   const [jobStatus, setJobStatus] = useState<JobStatus | null>(null);
   const [logs, setLogs] = useState<string[]>([]);
   const [pollInterval, setPollInterval] = useState<NodeJS.Timeout | null>(null);
+
+  const defaultBranch = useMemo(() => randomBranchName(), []);
 
   // Load token from localStorage on mount
   useEffect(() => {
@@ -264,7 +276,7 @@ export default function Home() {
               name="branchName"
               type="text"
               placeholder="ai-changes"
-              defaultValue="ai-add-comments"
+              defaultValue={defaultBranch}
               required
               disabled={isJobRunning}
               style={{ width: "100%", padding: "8px", marginTop: "5px" }}

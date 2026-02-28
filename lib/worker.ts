@@ -55,43 +55,26 @@ export async function runAIChangeJob(jobId: string): Promise<void> {
 
     const repoPath = `/home/daytona/repo`;
 
-    console.log(`DEBUG: repoPath=${repoPath}`);
-    console.log(`DEBUG: baseBranch=${payload.baseBranch}`);
-    console.log(`DEBUG: repositoryUrl=${payload.repositoryUrl}`);
-    addLog(jobId, `DEBUG: repoPath=${repoPath}`);
-    addLog(jobId, `DEBUG: baseBranch=${payload.baseBranch}`);
-    addLog(jobId, `DEBUG: repositoryUrl=${payload.repositoryUrl}`);
-
-    // Step 2: Clone repository (SDK v0.148 signature: url, path, branch?, commitId?, username?, password?)
+    // Step 2: Clone repository
     addLog(jobId, `Cloning repository: ${payload.repositoryUrl}`);
-    try {
-      await sandbox.git.clone(
-        payload.repositoryUrl,
-        repoPath,
-        payload.baseBranch,
-        undefined, // commitId
-        gitUser.username, // GitHub username for token auth
-        payload.githubToken // password (token)
-      );
-    } catch (cloneErr: any) {
-      console.log(`DEBUG: clone error: ${cloneErr.message}`);
-      console.log(`DEBUG: clone statusCode: ${cloneErr.statusCode}`);
-      console.log(`DEBUG: clone headers: ${JSON.stringify(cloneErr.headers)}`);
-      addLog(jobId, `DEBUG: clone error: ${cloneErr.message}`);
-      addLog(jobId, `DEBUG: clone statusCode: ${cloneErr.statusCode}`);
-      addLog(jobId, `DEBUG: clone headers: ${JSON.stringify(cloneErr.headers)}`);
-      throw cloneErr;
-    }
+    await sandbox.git.clone(
+      payload.repositoryUrl,
+      repoPath,
+      payload.baseBranch,
+      undefined,
+      gitUser.username,
+      payload.githubToken
+    );
     addLog(jobId, "Repository cloned successfully");
     updateProgress(jobId, 30);
 
-    // Step 3: Create branch (SDK signature: path, name)
+    // Step 3: Create branch
     addLog(jobId, `Creating branch: ${payload.branchName}`);
     await sandbox.git.createBranch(repoPath, payload.branchName);
     addLog(jobId, "Branch created successfully");
     updateProgress(jobId, 40);
 
-    // Step 4: Run agent CLI (SDK signature: command, cwd?, env?, timeout?)
+    // Step 4: Run agent CLI
     addLog(jobId, `Running ${payload.agent} agent...`);
     const agentCommand = getAgentCommand(payload.agent);
 
@@ -107,41 +90,26 @@ export async function runAIChangeJob(jobId: string): Promise<void> {
     }
     updateProgress(jobId, 60);
 
-    // Step 5: Stage changes (SDK signature: path, files[])
+    // Step 5: Stage changes
     addLog(jobId, "Staging changes...");
     await sandbox.git.add(repoPath, ["."]);
     addLog(jobId, "Changes staged");
     updateProgress(jobId, 70);
 
-    // Check git status before committing
-    const status = await sandbox.git.status(repoPath);
-    console.log(`DEBUG: git status:`, JSON.stringify(status));
-    addLog(jobId, `DEBUG: git status: ${JSON.stringify(status)}`);
-
-    // Step 6: Commit changes (SDK signature: path, message, author, email, allowEmpty?)
+    // Step 6: Commit changes
     addLog(jobId, "Committing changes...");
-    try {
-      await sandbox.git.commit(
-        repoPath,
-        `AI changes: ${payload.prompt}`,
-        gitUser.name,
-        gitUser.email,
-        true
-      );
-    } catch (commitErr: any) {
-      console.log(`DEBUG: commit error: ${commitErr.message}`);
-      console.log(`DEBUG: commit statusCode: ${commitErr.statusCode}`);
-      addLog(jobId, `DEBUG: commit error: ${commitErr.message}`);
-      addLog(jobId, `DEBUG: commit statusCode: ${commitErr.statusCode}`);
-      throw commitErr;
-    }
+    await sandbox.git.commit(
+      repoPath,
+      `AI changes: ${payload.prompt}`,
+      gitUser.name,
+      gitUser.email,
+      true
+    );
     addLog(jobId, "Changes committed");
     updateProgress(jobId, 80);
 
-    // Step 7: Push branch (SDK signature: path, username?, password?)
+    // Step 7: Push branch
     addLog(jobId, "Pushing branch to remote...");
-    console.log(`DEBUG: push username=${gitUser.username}`);
-    addLog(jobId, `DEBUG: push username=${gitUser.username}`);
     await sandbox.git.push(
       repoPath,
       gitUser.username,
