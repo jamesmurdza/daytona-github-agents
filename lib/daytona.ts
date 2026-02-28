@@ -37,7 +37,7 @@ export function getAgentCommand(agent: "claude" | "codex" | "opencode"): string 
     case "codex":
       return `codex "$PROMPT"`;
     case "opencode":
-      return `opencode run --prompt "$PROMPT"`;
+      return `opencode run "$PROMPT"`;
     default:
       throw new Error(`Unknown agent: ${agent}`);
   }
