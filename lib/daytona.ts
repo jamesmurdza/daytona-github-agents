@@ -56,7 +56,7 @@ export function getAgentCommand(
     case "codex":
       return `${envPrefix}codex "$(cat ${promptFile})"`;
     case "opencode":
-      return `${envPrefix}opencode --model opencode/big-pickle run "$(cat ${promptFile})"`;
+      return `${envPrefix}opencode --model anthropic/claude-sonnet-4-6 run "$(cat ${promptFile})"`;
     default:
       throw new Error(`Unknown agent: ${agent}`);
   }
