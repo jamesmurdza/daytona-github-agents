@@ -69,19 +69,14 @@ export async function createPullRequest(
 }
 
 /**
- * Delete a remote branch if it exists
+ * Check if a remote branch already exists
  */
-export async function deleteRemoteBranch(token: string, owner: string, repo: string, branch: string): Promise<boolean> {
+export async function checkBranchExists(token: string, owner: string, repo: string, branch: string): Promise<boolean> {
   const octokit = new Octokit({ auth: token });
   try {
-    await octokit.rest.git.deleteRef({
-      owner,
-      repo,
-      ref: `heads/${branch}`,
-    });
+    await octokit.rest.repos.getBranch({ owner, repo, branch });
     return true;
   } catch {
-    // Branch doesn't exist, that's fine
     return false;
   }
 }
