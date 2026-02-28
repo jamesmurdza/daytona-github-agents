@@ -6,7 +6,7 @@ import {
   setJobResult,
 } from "./job-queue";
 import { createSandbox, getAgentCommand } from "./daytona";
-import { parseRepositoryUrl, createPullRequest, getGitHubUser } from "./github";
+import { parseRepositoryUrl, createPullRequest, getGitHubUser, deleteRemoteBranch } from "./github";
 
 /**
  * Run job to create AI-powered code changes
@@ -132,6 +132,12 @@ export async function runAIChangeJob(jobId: string): Promise<void> {
     updateProgress(jobId, 80);
 
     // Step 7: Push branch (SDK signature: path, username?, password?)
+    // Delete remote branch if it already exists
+    const deleted = await deleteRemoteBranch(payload.githubToken, owner, repo, payload.branchName);
+    if (deleted) {
+      addLog(jobId, `Deleted existing remote branch: ${payload.branchName}`);
+    }
+
     addLog(jobId, "Pushing branch to remote...");
     console.log(`DEBUG: push username=${gitUser.username}`);
     addLog(jobId, `DEBUG: push username=${gitUser.username}`);

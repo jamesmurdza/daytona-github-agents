@@ -69,6 +69,24 @@ export async function createPullRequest(
 }
 
 /**
+ * Delete a remote branch if it exists
+ */
+export async function deleteRemoteBranch(token: string, owner: string, repo: string, branch: string): Promise<boolean> {
+  const octokit = new Octokit({ auth: token });
+  try {
+    await octokit.rest.git.deleteRef({
+      owner,
+      repo,
+      ref: `heads/${branch}`,
+    });
+    return true;
+  } catch {
+    // Branch doesn't exist, that's fine
+    return false;
+  }
+}
+
+/**
  * Get authenticated user's name and email from GitHub token
  */
 export async function getGitHubUser(token: string): Promise<{ username: string; name: string; email: string }> {
