@@ -16,10 +16,18 @@ function randomBranchName(): string {
 // ─── Agent definitions ───────────────────────────────────────────────────────
 type AgentId = "claude" | "codex" | "opencode";
 
-const AGENTS: { id: AgentId; label: string; keyField: "anthropicApiKey" | "openaiApiKey" }[] = [
-  { id: "claude",   label: "Claude",   keyField: "anthropicApiKey" },
-  { id: "codex",    label: "Codex",    keyField: "openaiApiKey" },
-  { id: "opencode", label: "OpenCode", keyField: "anthropicApiKey" },
+interface AgentDef {
+  id: AgentId;
+  label: string;
+  requiredKeys: ("anthropicApiKey" | "openaiApiKey")[];
+  /** If true, only one of requiredKeys is needed (OR). If false/undefined, all are needed (AND). */
+  anyKey?: boolean;
+}
+
+const AGENTS: AgentDef[] = [
+  { id: "claude",   label: "Claude",   requiredKeys: ["anthropicApiKey"] },
+  { id: "codex",    label: "Codex",    requiredKeys: ["openaiApiKey"] },
+  { id: "opencode", label: "OpenCode", requiredKeys: ["anthropicApiKey", "openaiApiKey"], anyKey: true },
 ];
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -254,9 +262,11 @@ function AgentDropdown({
   }, [open]);
 
   const label =
-    selected.size === AGENTS.length
-      ? "All agents"
-      : AGENTS.filter((a) => selected.has(a.id)).map((a) => a.label).join(", ");
+    selected.size === 0
+      ? "Select agents"
+      : selected.size === AGENTS.length
+        ? "All agents"
+        : AGENTS.filter((a) => selected.has(a.id)).map((a) => a.label).join(", ");
 
   return (
     <div ref={ref} style={{ position: "relative" }}>
@@ -549,8 +559,21 @@ export default function Dashboard() {
     setSelectedAgents((prev) => {
       const next = new Set(prev);
       if (next.has(id)) {
-        if (next.size > 1) next.delete(id); // keep at least one
+        next.delete(id);
       } else {
+        // Adding an agent — check if required API key exists
+        const agentDef = AGENTS.find((a) => a.id === id)!;
+        const hasKey = agentDef.anyKey
+          ? agentDef.requiredKeys.some((k) => !!settings[k])
+          : agentDef.requiredKeys.every((k) => !!settings[k]);
+
+        if (!hasKey) {
+          // Open settings focused on the first missing key
+          const missingKey = agentDef.requiredKeys.find((k) => !settings[k])!;
+          openSettingsFor(missingKey);
+          setAddError(`${agentDef.label} requires an API key — please add it in Settings`);
+          return prev; // don't toggle yet
+        }
         next.add(id);
       }
       return next;
@@ -567,12 +590,21 @@ export default function Dashboard() {
 
     if (!hasRequiredSettings) { openSettingsFor("githubToken"); return; }
 
-    // Check API keys for each selected agent
     const agents = Array.from(selectedAgents);
+    if (agents.length === 0) {
+      setAddError("Select at least one agent");
+      return;
+    }
+
+    // Check API keys for each selected agent
     for (const agentId of agents) {
       const agentDef = AGENTS.find((a) => a.id === agentId)!;
-      if (!settings[agentDef.keyField]) {
-        openSettingsFor(agentDef.keyField);
+      const hasKey = agentDef.anyKey
+        ? agentDef.requiredKeys.some((k) => !!settings[k])
+        : agentDef.requiredKeys.every((k) => !!settings[k]);
+      if (!hasKey) {
+        const missingKey = agentDef.requiredKeys.find((k) => !settings[k])!;
+        openSettingsFor(missingKey);
         setAddError(`Missing API key for ${agentDef.label} — please add it in Settings`);
         return;
       }
@@ -760,7 +792,7 @@ export default function Dashboard() {
             ...(submitting || !quickTitle.trim() ? s.submitBtnDisabled : {}),
           }}
         >
-          {submitting ? "Starting..." : selectedAgents.size > 1 ? `Run ${selectedAgents.size} Tasks` : "Run Task"}
+          {submitting ? "Starting..." : selectedAgents.size > 1 ? `Run ${selectedAgents.size} Tasks` : selectedAgents.size === 0 ? "Run Task" : "Run Task"}
         </button>
       </form>
       {addError && (
