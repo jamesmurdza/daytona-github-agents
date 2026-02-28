@@ -22,7 +22,9 @@ export function getDaytonaClient(): Daytona {
 export async function createSandbox() {
   const daytona = getDaytonaClient();
 
-  const sandbox = await daytona.create();
+  const sandbox = await daytona.create({
+    snapshot: "daytona-medium",
+  });
 
   return sandbox;
 }
