@@ -5,7 +5,7 @@ import {
   updateProgress,
   setJobResult,
 } from "./job-queue";
-import { createSandbox, getAgentCommand } from "./daytona";
+import { createSandbox, getAgentCommand, PROMPT_FILE } from "./daytona";
 import { parseRepositoryUrl, createPullRequest, getGitHubUser, checkBranchExists } from "./github";
 
 
@@ -76,21 +76,26 @@ export async function runAIChangeJob(jobId: string): Promise<void> {
     addLog(jobId, "Branch created successfully");
     updateProgress(jobId, 40);
 
-    // Step 4: Run agent
+    // Step 4: Write prompt to file and run agent
     addLog(jobId, `Running ${payload.agent} agent...`);
 
-    const agentCommand = getAgentCommand(
+    await sandbox.fs.uploadFile(
+      Buffer.from(payload.prompt),
+      PROMPT_FILE
+    );
+
+    const { command: agentCommand, display: agentDisplay } = getAgentCommand(
       payload.agent,
-      payload.prompt,
+      PROMPT_FILE,
       payload.anthropicApiKey,
       payload.openaiApiKey
     );
 
-    addLog(jobId, `Agent command: ${agentCommand}`);
+    addLog(jobId, `Agent command: ${agentDisplay}`);
 
     // Execute agent command (blocks until complete, timeout 0 = no timeout)
     const result = await sandbox.process.executeCommand(
-      `${agentCommand}`,
+      agentCommand,
       repoPath,
       undefined,
       0

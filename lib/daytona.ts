@@ -29,15 +29,17 @@ export async function createSandbox() {
   return sandbox;
 }
 
+export const PROMPT_FILE = "/tmp/prompt.txt";
+
 /**
- * Get agent command with the prompt passed inline
+ * Get agent command that reads the prompt from a file
  */
 export function getAgentCommand(
   agent: "claude" | "codex" | "opencode",
-  prompt: string,
+  promptFile: string,
   anthropicApiKey?: string,
   openaiApiKey?: string
-): string {
+): { command: string; display: string } {
   const envVars: string[] = [];
 
   if (anthropicApiKey) {
@@ -49,17 +51,23 @@ export function getAgentCommand(
 
   const envPrefix = envVars.length > 0 ? envVars.join(" ") + " " : "";
 
-  // Escape single quotes for safe shell embedding
-  const escaped = prompt.replace(/'/g, "'\\''");
-
+  let baseCommand: string;
   switch (agent) {
     case "claude":
-      return `${envPrefix}claude --dangerously-skip-permissions -p '${escaped}'`;
+      baseCommand = `claude --dangerously-skip-permissions -p "$(cat ${promptFile})"`;
+      break;
     case "codex":
-      return `${envPrefix}codex '${escaped}'`;
+      baseCommand = `codex "$(cat ${promptFile})"`;
+      break;
     case "opencode":
-      return `${envPrefix}opencode --model anthropic/claude-sonnet-4-6 run '${escaped}'`;
+      baseCommand = `opencode --model anthropic/claude-sonnet-4-6 run "$(cat ${promptFile})"`;
+      break;
     default:
       throw new Error(`Unknown agent: ${agent}`);
   }
+
+  return {
+    command: `${envPrefix}${baseCommand}`,
+    display: baseCommand,
+  };
 }
